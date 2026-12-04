@@ -1081,8 +1081,33 @@ function addStationMarkers(){
 const MONO_COLORS = {
   background: '#FFFFFF', water: '#FFFFFF', landuse: '#FFFFFF', building: '#FFFFFF',
   buildingOutline: '#FFFFFF', road: '#FFFFFF', roadCasing: '#FE80E0',
-  boundary: '#FFFFFF', text: '#222222', textHalo: '#FFFFFF'
+  boundary: '#FFFFFF', text: '#FE80E0', textHalo: '#FFFFFF'
 };
+// espessura das ruas (px) por zoom: miolo branco + contorno rosa. O contorno (STROKE) cresce com o zoom, mas bem menos que a rua.
+// Só avenidas e ruas principais, em TODOS os zooms: ruas menores nunca entram, pra o mapa não ganhar "sujeira" ao aproximar.
+// únicos textos do mapa: nomes das ruas principais (as que o mapa desenha). Bairros, ruas menores, pontos de interesse etc. ficam escondidos.
+const LABEL_LAYERS = ['highway-name-major'];
+const STROKE_Z = [[10,1.6],[12,1.8],[13,2.2],[14,2.4],[15,2.8],[16,3.2],[17,3.6],[18,4],[20,4.5]];
+const FILL_Z = {
+  major:     [[10,1],[12,2],[13,3],[14,5],[15,8],[16,14],[17,24],[18,38],[20,70]],
+  secondary: [[10,0],[11,1],[12,1.5],[13,2.5],[14,4],[15,7],[16,12],[17,20],[18,32],[20,60]]
+};
+const lerpZ = (tab, z) => {
+  if (z <= tab[0][0]) return tab[0][1];
+  for (let i = 1; i < tab.length; i++) if (z <= tab[i][0]){ const [z0,v0] = tab[i-1], [z1,v1] = tab[i]; return v0 + (v1 - v0) * (z - z0) / (z1 - z0); }
+  return tab[tab.length-1][1];
+};
+function roadWidthExpr(cls, casing){
+  const stops = FILL_Z[cls].flatMap(([z, w]) => [z, casing && w > 0 ? +(w + 2 * lerpZ(STROKE_Z, z)).toFixed(2) : w]);
+  return ['interpolate', ['linear'], ['zoom'], ...stops];
+}
+// só quarteirões: o que fica dentro deles (vielas, calçadas, trilhos, rampas) some
+function roadClass(id){
+  if (/service|track|path|rail|hatching|link/.test(id)) return null;
+  if (/motorway|trunk|primary/.test(id)) return 'major';
+  if (/secondary|tertiary/.test(id)) return 'secondary';
+  return null;                       // ruas menores ("minor"/"street")
+}
 function applyMonochromeStyle(){
   const layers = map.getStyle().layers || [];
   let buildingSource = null, buildingSourceLayer = null;
@@ -1111,6 +1136,9 @@ function applyMonochromeStyle(){
         // recolorir com fill-color, então em vez de deixar o hachurado
         // sempre branco/cinza aparecendo por cima de qualquer paleta, some
         // com a camada inteira
+        // prédios: somem. Eles vêm DEPOIS das ruas na pilha do estilo, então o preenchimento/contorno branco
+        // desenhava por cima da borda rosa das ruas e abria "falhas" no traço.
+        if (isBuilding){ map.setLayoutProperty(layer.id, 'visibility', 'none'); return; }
         if (map.getPaintProperty(layer.id, 'fill-pattern')){
           map.setLayoutProperty(layer.id, 'visibility', 'none');
           return;
@@ -1130,11 +1158,16 @@ function applyMonochromeStyle(){
         if (isWater) color = MONO_COLORS.water;
         else if (isBoundary){ map.setLayoutProperty(layer.id, 'visibility', 'none'); return; }
         else if (isRoad){
-          if (/path/.test(id)){ map.setLayoutProperty(layer.id, 'visibility', 'none'); return; }   // calçadas/escadas: só ruído num mapa simples
-          const isPlainLine = /rail|hatching/.test(id);   // sem contorno próprio: a própria linha é o desenho
-          color = (isCasing || isPlainLine) ? MONO_COLORS.roadCasing : MONO_COLORS.road;
+          const cls = roadClass(id);
+          if (!cls){ map.setLayoutProperty(layer.id, 'visibility', 'none'); return; }
+          color = isCasing ? MONO_COLORS.roadCasing : MONO_COLORS.road;
+          map.setPaintProperty(layer.id, 'line-width', roadWidthExpr(cls, isCasing));
+          map.setPaintProperty(layer.id, 'line-opacity', 1);
         }
+        else { map.setLayoutProperty(layer.id, 'visibility', 'none'); return; }   // contornos de parque, rios etc.
         map.setPaintProperty(layer.id, 'line-color', color);
+      } else if (layer.type === 'symbol' && !LABEL_LAYERS.includes(layer.id)){
+        map.setLayoutProperty(layer.id, 'visibility', 'none');
       } else if (layer.type === 'symbol'){
         // poi_r1/r7/r20 = POI genérico por ranking (loja, restaurante etc.)
         // poi_transit = pontos de ônibus/trem/aeroporto (linha, terminal,
@@ -1156,21 +1189,6 @@ function applyMonochromeStyle(){
       }
     } catch(e){ /* propriedade pode não existir nessa camada específica — ignora */ }
   });
-  // o estilo "liberty" não vem com um contorno de prédio separado — cria
-  // uma camada de linha nova em cima da mesma fonte/source-layer da
-  // camada de preenchimento (que ficou branca/invisível logo acima).
-  // Insere ANTES da primeira camada de texto/símbolo — sem isso o
-  // addLayer joga a linha pro topo absoluto da pilha e ela passa por
-  // cima de nomes de rua/bairro em alguns zooms, apagando um pouco o texto.
-  if (buildingSource && !map.getLayer('building_outline_xerox')){
-    map.addLayer({
-      id: 'building_outline_xerox',
-      type: 'line',
-      source: buildingSource,
-      'source-layer': buildingSourceLayer,
-      paint: { 'line-color': MONO_COLORS.buildingOutline, 'line-width': 1 }
-    }, firstSymbolId || undefined);
-  }
 }
 
 // enquadramento inicial do mapa: calcula a partir dos pontos reais, com
