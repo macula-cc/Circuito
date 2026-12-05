@@ -127,11 +127,11 @@
   .map-legend{ position:absolute; left:calc(var(--bar-s) + 19px); top:calc(var(--bar-t) + 19px); z-index:120;
                display:flex; gap:17px; align-items:center; padding:8px; border-radius:12px; background:#FFFFFF;
                box-shadow:0 4px 4px rgba(0,0,0,0.15), 0 1px 1.5px rgba(0,0,0,0.3);
-               font-family:var(--sans-display); font-weight:400; font-size:10px; line-height:normal; text-transform:uppercase; color:#000; }
+               font-family:var(--sans-display); font-weight:400; font-size:12px; line-height:normal; color:#000; }
   .legend-item{ display:flex; align-items:center; gap:4px; white-space:nowrap; }
   .legend-item img{ display:block; flex:none; }
   @media (max-width:640px){
-    .map-legend{ left:calc(var(--bar-s) + 12px); top:calc(var(--bar-t) + 12px); gap:10px; padding:6px 8px; font-size:9px; }
+    .map-legend{ left:calc(var(--bar-s) + 12px); top:calc(var(--bar-t) + 12px); gap:10px; padding:6px 8px; }
   }
 
   /* ---------------- Moldura (Figma): barras esquerda (só o nome), direita (botão Sobre), topo (marquee) e base (Mapa | Lista) ----------------
@@ -383,6 +383,13 @@
   .artist-meta{ font-family:var(--sans-display); font-size:0.83rem; line-height:1.4; color:var(--gray); margin-bottom:0.3rem; display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; min-width:0; overflow-wrap:break-word; }
   .artist-meta a{ color:var(--ink); text-decoration:underline; text-underline-offset:2px; }
   .artist-meta a:hover{ opacity:0.6; }
+  /* indicadores de data (Figma 22:336 aberto / 22:337 fechado / 22:339 não participante): 12px, padding 6px 8px, raio 12px, brilho rosa por dentro */
+  .day-badges{ display:flex; flex-wrap:wrap; gap:6px; margin-top:0.6rem; }
+  .day-pill{ display:inline-flex; align-items:center; justify-content:center; padding:6px 8px; border-radius:12px;
+             font-family:var(--sans-display); font-weight:400; font-size:12px; line-height:normal; white-space:nowrap;
+             box-shadow:inset 0 0 18px 0 var(--grad-b); }
+  .day-pill.aberto{ background:var(--grad-a); color:#000; }
+  .day-pill.fechado{ background:#636363; color:#F2F2F7; }
   .photo-note{ font-family:var(--sans-display); font-size:0.75rem; color:var(--gray); font-style:italic; margin-top:0.9rem; grid-column:1 / -1; }
 
   .map-error{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -859,7 +866,9 @@ async function loadLocationsFromSheet(){
     const lngRaw = get(row, 'Longitude');
     // colunas de presença: qualquer cabeçalho que comece com "Presente dia" (as datas mudam a cada edição);
     // marcou em qualquer uma delas = participa
-    const presente = headers.some(h => /^presente dia/i.test(h) && get(row, h).trim() !== '');
+    const dias = headers.filter(h => /^presente dia/i.test(h))
+      .map(h => ({ label: (h.match(/\d{1,2}\/\d{1,2}/) || [h])[0], on: get(row, h).trim() !== '' }));
+    const presente = dias.some(d => d.on);
 
     const key = endereco;
     if (!locMap[key]){
@@ -877,7 +886,7 @@ async function loadLocationsFromSheet(){
     usedSlugs.add(slug);
     locMap[key].artistas.push({
       nome, instagram, obs, foto, bio,
-      presente,
+      presente, dias,
       // usados pela lista e pela página do artista
       name: nome, slug, handles: parseHandles(get(row, 'Instagram')), photoRaw: get(row, 'Foto do trabalho (URL)'),
       sala: obs, thumbSrc: null, loc: locMap[key]
@@ -1772,6 +1781,17 @@ function openDrawer(locId){
 
     body.appendChild(name);
     body.appendChild(meta);
+
+    // quando o artista abre: um indicador por data (aberto = lima, fechado = cinza), como no Figma.
+    // Sem nenhum dia marcado na planilha: um só indicador "Não Participante".
+    if (art.dias && art.dias.length){
+      const badges = document.createElement('div');
+      badges.className = 'day-badges';
+      const pill = (cls, text) => { const b = document.createElement('span'); b.className = 'day-pill ' + cls; b.textContent = text; badges.appendChild(b); };
+      if (art.presente) art.dias.forEach(d => pill(d.on ? 'aberto' : 'fechado', d.label));
+      else pill('fechado', 'Não Participante');
+      body.appendChild(badges);
+    }
 
     card.appendChild(photo);
     card.appendChild(body);
