@@ -251,10 +251,6 @@
      voltar com uma transição suave em vez de um corte seco. */
   .list-page{ position:fixed; inset:0; background:var(--paper);
               overflow-y:auto; -webkit-overflow-scrolling:touch; }
-  .list-page .list-close{ position:fixed;
-             top:calc(var(--bar-t) + 1rem); right:calc(var(--bar-s) + 1rem);
-             background:rgba(0,0,0,0.08); color:var(--ink); z-index:2; }
-  .list-page .list-close:hover{ background:rgba(0,0,0,0.16); }
 
   /* padding-bottom generoso pra o último item da lista não ficar embaixo
      do toggle mapa/lista/sobre, que é fixed e fica sobreposto ao final
@@ -265,8 +261,6 @@
   .row-link, .ig{ text-decoration:none; }
   @media (max-width:640px){
     .list-page .row > .ig{ display:none; }                                  /* celular: só o nome, o @ sobrepunha o nome */
-    .list-body{ padding-top:calc(var(--bar-t) + 3.2rem); }                   /* o X de fechar fica acima do título, sem cobrir a última letra */
-    .list-page .list-close{ top:calc(var(--bar-t) + .6rem); right:calc(var(--bar-s) + .6rem); }
   }
 
   /* ---------- lista ---------- */
@@ -384,12 +378,13 @@
   .artist-meta a{ color:var(--ink); text-decoration:underline; text-underline-offset:2px; }
   .artist-meta a:hover{ opacity:0.6; }
   /* indicadores de data (Figma 22:336 aberto / 22:337 fechado / 22:339 não participante): 12px, padding 6px 8px, raio 12px, brilho rosa por dentro */
-  .day-badges{ display:flex; flex-wrap:wrap; gap:6px; margin-top:0.6rem; }
+  .day-badges{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:0.6rem; }
+  .day-label{ font-family:var(--sans-display); font-size:12px; line-height:normal; color:#000; }
   .day-pill{ display:inline-flex; align-items:center; justify-content:center; padding:6px 8px; border-radius:12px;
              font-family:var(--sans-display); font-weight:400; font-size:12px; line-height:normal; white-space:nowrap;
              box-shadow:inset 0 0 18px 0 var(--grad-b); }
   .day-pill.aberto{ background:var(--grad-a); color:#000; }
-  .day-pill.fechado{ background:#636363; color:#F2F2F7; }
+  .day-pill.fechado{ background:#636363; color:var(--grad-b); }   /* fechado e Não Participante: texto rosa */
   .photo-note{ font-family:var(--sans-display); font-size:0.75rem; color:var(--gray); font-style:italic; margin-top:0.9rem; grid-column:1 / -1; }
 
   .map-error{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -485,7 +480,6 @@
 <body>
 
 <div class="list-page" id="list-page">
-  <button class="list-close icon-close" id="list-close" aria-label="Fechar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
   <div class="list-body">
     <h2 class="big" id="big"><span>Artistas</span></h2>
     <ul class="list" id="list"></ul>
@@ -1782,14 +1776,16 @@ function openDrawer(locId){
     body.appendChild(name);
     body.appendChild(meta);
 
-    // quando o artista abre: um indicador por data (aberto = lima, fechado = cinza), como no Figma.
-    // Sem nenhum dia marcado na planilha: um só indicador "Não Participante".
+    // "Aberto:" + um chip lima só pras datas em que o artista abre (os dias sem marcação não aparecem).
+    // Sem nenhum dia marcado na planilha: um só chip "Não Participante".
     if (art.dias && art.dias.length){
       const badges = document.createElement('div');
       badges.className = 'day-badges';
       const pill = (cls, text) => { const b = document.createElement('span'); b.className = 'day-pill ' + cls; b.textContent = text; badges.appendChild(b); };
-      if (art.presente) art.dias.forEach(d => pill(d.on ? 'aberto' : 'fechado', d.label));
-      else pill('fechado', 'Não Participante');
+      if (art.presente){
+        const lbl = document.createElement('span'); lbl.className = 'day-label'; lbl.textContent = 'Aberto:'; badges.appendChild(lbl);
+        art.dias.filter(d => d.on).forEach(d => pill('aberto', d.label));
+      } else pill('fechado', 'Não Participante');
       body.appendChild(badges);
     }
 
@@ -2076,7 +2072,6 @@ switchListBtn.addEventListener('click', () => applyMode('list'));
 // a barra da direita abre e fecha o "sobre"
 document.getElementById('about-btn').addEventListener('click', () => applyMode(currentMode === 'about' ? baseMode : 'about'));
 document.getElementById('about-close').addEventListener('click', () => applyMode(baseMode));
-document.getElementById('list-close').addEventListener('click', () => applyMode('map'));
 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape'){ if (current){ $('#aClose').click(); return; } applyMode('map'); } });
 
