@@ -123,16 +123,48 @@
     .marquee-item.mi-serif{ font-size:23px; }
   }
 
-  /* ---------------- Legenda (Figma): cartão branco no canto do mapa, por baixo da cobrona ---------------- */
-  .map-legend{ position:absolute; left:calc(var(--bar-s) + 19px); top:calc(var(--bar-t) + 19px); z-index:120;
-               display:flex; gap:17px; align-items:center; padding:8px; border-radius:12px; background:#FFFFFF;
-               box-shadow:0 4px 4px rgba(0,0,0,0.15), 0 1px 1.5px rgba(0,0,0,0.3);
-               font-family:var(--sans-display); font-weight:400; font-size:12px; line-height:normal; color:#000; }
-  .legend-item{ display:flex; align-items:center; gap:4px; white-space:nowrap; }
-  .legend-item img{ display:block; flex:none; }
-  @media (max-width:640px){
-    .map-legend{ left:calc(var(--bar-s) + 12px); top:calc(var(--bar-t) + 12px); gap:10px; padding:6px 8px; }
+  /* ---------------- Cartão informativo (Figma 24:405): popup da edição + legenda num cartão só ----------------
+     aberto: título, data, texto e a legenda grande; fechado: só a legendinha. Começa fechado, abre quando a cobrona some, o X fecha, clicar na legendinha abre de novo.
+     Fica dentro do mapa, por baixo da cobrona no primeiro momento. */
+  .info{ position:absolute; left:calc(var(--bar-s) + 19px); top:calc(var(--bar-t) + 19px); z-index:120; box-sizing:border-box;
+         display:flex; align-items:flex-start; gap:16px; padding:8px; border-radius:12px; background:#FFFFFF;
+         box-shadow:0 4px 4px rgba(0,0,0,0.15), 0 1px 1.5px rgba(0,0,0,0.3);
+         color:#000; font-family:var(--sans-display); font-weight:400; max-width:calc(100% - 2 * var(--bar-s) - 38px); cursor:pointer; }
+  .info.open{ padding:24px; cursor:default; animation:info-in 0.35s ease; }
+  @keyframes info-in{ from{ opacity:0; transform:translateY(-8px); } to{ opacity:1; transform:none; } }
+  .info-main{ display:flex; flex-direction:column; min-width:0; }
+  .info.open .info-main{ width:406px; max-width:100%; }
+  .info:not(.open) .info-text, .info:not(.open) .info-close{ display:none; }
+  .info-text{ padding-bottom:60px; }
+  .info-head{ display:flex; flex-direction:column; gap:10px; line-height:normal; }
+  .info-title{ margin:0; font-size:48px; font-weight:400; line-height:normal; }
+  .info-date{ margin:0; font-size:32px; line-height:normal; }
+  .info-body{ margin-top:32px; font-size:20px; line-height:normal; width:405px; max-width:100%; }
+  .info-body p{ margin:0; }
+  .info-body p.sep{ margin-top:1.21em; }
+  .info-body a{ color:inherit; text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; }
+  .info-close{ flex:none; position:relative; width:15px; height:17px; padding:0; border:none; background:none; cursor:pointer; }
+  .info-close::after{ content:''; position:absolute; inset:-10px; }
+  .info-close img{ position:absolute; left:0; top:-0.1px; width:17.12px; height:17.24px; max-width:none; }
+  /* legenda: pequena quando o cartão está fechado, grande (24px / 16px) quando aberto */
+  .info-legend{ display:flex; align-items:center; gap:17px; font-size:12px; line-height:normal; white-space:nowrap; }
+  .legend-item{ display:flex; align-items:center; gap:4px; }
+  .legend-item img{ display:block; flex:none; transition:width 0.3s ease, height 0.3s ease, opacity 0.3s ease; }
+  .dot-part{ width:12px; height:12px; } .dot-nao{ width:14px; height:14px; }
+  .info.open .info-legend{ gap:23.233px; font-size:16px; padding:0 10.933px; }
+  .info.open .legend-item{ gap:5.467px; }
+  .info.open .legend-item img{ width:24px; height:24px; }
+  .info.open .dot-nao{ opacity:0.24; }   /* no cartão aberto a bolinha "não participante" é o cinza a 24% */
+  @media (max-width:780px){
+    .info{ left:calc(var(--bar-s) + 12px); top:calc(var(--bar-t) + 12px); max-width:calc(100% - 2 * var(--bar-s) - 24px); }
+    .info.open{ padding:18px; gap:12px; max-height:calc(100% - var(--bar-t) - var(--bar-b) - 24px); overflow-y:auto; }
+    .info.open .info-main{ width:auto; flex:1; }
+    .info-text{ padding-bottom:28px; }
+    .info-title{ font-size:30px; } .info-date{ font-size:22px; } .info-body{ font-size:15px; margin-top:20px; width:auto; }
+    .info.open .info-legend{ font-size:13px; gap:8px 14px; padding:0; flex-wrap:wrap; }
+    .info.open .legend-item img{ width:18px; height:18px; }
   }
+  @media (max-width:640px){ .info:not(.open){ gap:10px; padding:6px 8px; } .info:not(.open) .info-legend{ gap:10px; } }
 
   /* ---------------- Moldura (Figma): barras esquerda (só o nome), direita (botão Sobre), topo (marquee) e base (Mapa | Lista) ----------------
      as quatro ficam por cima de tudo (menos drawer e página do artista); topo e base cobrem os cantos das laterais. */
@@ -286,34 +318,6 @@
   .msg{ padding:var(--pad); font-size:var(--body); color:var(--mid); }
   .msg a{ text-decoration:underline; text-underline-offset:3px; color:var(--ink); }
 
-
-  /* ---------------- Popup de aviso (Figma "popup", nó 21:321) ----------------
-     cartão branco com brilho rosa por dentro (sombra interna), dentro do mapa: por baixo da cobrona no primeiro momento. */
-  .popup{ position:absolute; left:calc(var(--bar-s) + 19px); bottom:calc(var(--bar-b) + 27px); z-index:120;
-          width:504px; max-width:calc(100% - 2 * var(--bar-s) - 38px); box-sizing:border-box;
-          padding:40px 33px 41px 34px; border-radius:15px; background:#FFFFFF; box-shadow:inset 0 0 64px 0 var(--grad-b);
-          color:#000; font-family:var(--sans-display); font-weight:400;
-          transition:opacity 0.35s ease, transform 0.35s ease; }
-  .popup.closed{ opacity:0; transform:translateY(12px); pointer-events:none; }
-  .popup-body{ display:flex; gap:16px; align-items:flex-start; }
-  .popup-main{ flex:1; min-width:0; display:flex; flex-direction:column; gap:60px; }
-  .popup-head{ display:flex; flex-direction:column; gap:10px; line-height:normal; }
-  .popup-title{ margin:0; font-size:48px; font-weight:400; line-height:normal; }
-  .popup-date{ margin:0; font-size:32px; line-height:normal; }
-  .popup-text{ font-size:20px; line-height:normal; max-width:405px; }
-  .popup-text p{ margin:0; }
-  .popup-text p.sep{ margin-top:1.21em; }
-  .popup-text a{ color:inherit; text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; }
-  .popup-close{ flex:none; position:relative; width:15px; height:17px; padding:0; border:none; background:none; cursor:pointer; }
-  .popup-close::after{ content:''; position:absolute; inset:-10px; }
-  .popup-close img{ position:absolute; left:0; top:-0.1px; width:17.12px; height:17.24px; max-width:none; }
-  @media (max-width:780px){
-    .popup{ left:calc(var(--bar-s) + 12px); right:calc(var(--bar-s) + 12px); width:auto; max-width:none;
-            bottom:calc(var(--bar-b) + 12px); padding:24px 22px 26px; max-height:calc(100% - var(--bar-t) - var(--bar-b) - 24px); overflow-y:auto; }
-    .popup-main{ gap:28px; }
-    .popup-head{ gap:6px; }
-    .popup-title{ font-size:30px; } .popup-date{ font-size:22px; } .popup-text{ font-size:15px; }
-  }
 
   /* ---------------- Drawer ---------------- */
   .overlay{ position:fixed; inset:0; background:rgba(0,0,0,0.15); opacity:0; pointer-events:none;
@@ -509,27 +513,25 @@
 <div class="hero">
   <div id="map"></div>
 
-  <div class="map-legend">
-    <span class="legend-item"><img src="assets/legenda-participante.svg" width="12" height="12" alt="">Ateliê participante</span>
-    <span class="legend-item"><img src="assets/legenda-nao-participante.svg" width="14" height="14" alt="">Não participante</span>
-  </div>
-
-  <!-- popup da Edição II escondido por ora: apagar o atributo "hidden" abaixo pra ele voltar -->
-  <div class="popup" id="popup" role="dialog" aria-label="Edição II: Presente de Natal" hidden>
-    <div class="popup-body">
-      <div class="popup-main">
-        <div class="popup-head">
-          <h2 class="popup-title">Edição II:<br>Presente de Natal</h2>
-          <p class="popup-date">11 – 12 Dez.</p>
+  <div class="info" id="info" role="region" aria-label="Edição II: Presente de Natal" aria-expanded="false">
+    <div class="info-main">
+      <div class="info-text">
+        <div class="info-head">
+          <h2 class="info-title">Edição II:<br>Presente de Natal</h2>
+          <p class="info-date">11 – 12 Dez.</p>
         </div>
-        <div class="popup-text">
+        <div class="info-body">
           <p>Nessa edição cerca de 20 artistas do Circuito de Ateliês do Centro, abrem suas portas para uma venda especial de Natal.</p>
           <p>Confira aqui os artistas participantes e endereços.</p>
           <p class="sep">Programação e horários em <a href="https://instagram.com/circuito.de.atelies.do.centro" target="_blank" rel="noopener">@circuito.de.atelies.do.centro</a></p>
         </div>
       </div>
-      <button class="popup-close" id="popup-close" aria-label="Fechar"><img src="assets/popup-fechar.svg" alt=""></button>
+      <div class="info-legend">
+        <span class="legend-item"><img class="dot-part" src="assets/legenda-participante.svg" alt="">Ateliê Participante</span>
+        <span class="legend-item"><img class="dot-nao" src="assets/legenda-nao-participante.svg" alt="">Não Participante</span>
+      </div>
     </div>
+    <button class="info-close" id="info-close" aria-label="Fechar"><img src="assets/popup-fechar.svg" alt=""></button>
   </div>
 
   <canvas class="hero-snake-canvas" id="hero-snake-canvas"></canvas>
@@ -2033,6 +2035,7 @@ function shrinkHero(e){
   const snakeCanvas = document.getElementById('hero-snake-canvas');
   if (snakeCanvas) snakeCanvas.classList.add('hidden');
   document.documentElement.classList.add('interacted');   // topo vira degradê, base vira rosa com o botão ativo lima
+  setTimeout(() => setInfoOpen(true), 500);                 // o cartão informativo começa fechado (só a legenda) e abre quando a cobrona sai
   stopHeroSnake();
   document.removeEventListener('pointerdown', shrinkHero);
   document.removeEventListener('wheel', shrinkHero);
@@ -2051,8 +2054,11 @@ const aboutPage = document.getElementById('about-page');
 const switchMapBtn = document.getElementById('switch-map');
 const switchListBtn = document.getElementById('switch-list');
 
-const popupEl = document.getElementById('popup');
-document.getElementById('popup-close').addEventListener('click', () => popupEl.classList.add('closed'));
+// cartão informativo: começa fechado (só a legendinha), abre sozinho quando a cobrona some (ver shrinkHero); o X fecha; clicar na legendinha abre de novo
+const infoEl = document.getElementById('info');
+function setInfoOpen(open){ infoEl.classList.toggle('open', open); infoEl.setAttribute('aria-expanded', String(open)); }
+document.getElementById('info-close').addEventListener('click', e => { e.stopPropagation(); setInfoOpen(false); });
+infoEl.addEventListener('click', () => { if (!infoEl.classList.contains('open')) setInfoOpen(true); });
 
 let currentMode = 'map';   // 'map' | 'list' | 'about'
 let baseMode = 'map';      // o que está por baixo do "sobre": mapa ou lista
