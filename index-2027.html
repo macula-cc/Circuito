@@ -33,7 +33,7 @@
     --hover: #f0f0f0;
     --paper:#fff;
     /* variáveis da lista e da página do artista (vindas do catálogo) */
-    --mid:#6b6b6b; --ph:#d8d8d6; --green:#39FF14;
+    --mid:#6b6b6b; --ph:#d8d8d6; --green:var(--grad-a);   /* fundo da página do artista e do morph: o lima do degradê */
     /* degradê da nova edição (Figma): lima -> rosa. Vale pra cobrona e pro fundo do marquee. */
     --grad-a:#CBFF0E; --grad-b:#FE5F8C;
     /* moldura do site (Figma): barras de cinza claro em volta do mapa */
@@ -196,7 +196,7 @@
      espaço tem pelo menos um artista presente (hoje, se for dia 18 ou 19;
      em qualquer um dos dois dias fora dessa janela — ver isLocationOpenNow,
      JS), preto quando não. */
-  .pin.fechado::before{ background:#171717; }
+  .pin.fechado::before{ background:#636363; }   /* mesmo cinza da bolinha "não participante" da legenda */
   .pin.fechado{ color:#fff; }
   /* aberto: degradê radial do Figma, invertido — lima (--grad-a) sólido até metade do raio, depois vai pro rosa (--grad-b) na borda;
      o blur do ::before esfuma a ponta */
@@ -263,6 +263,11 @@
               padding:calc(var(--bar-t) + 1.6rem) var(--bar-s) calc(var(--bar-b) + 2rem + env(safe-area-inset-bottom)); }
   .list-page{ font-family:var(--sans-display); font-weight:380; letter-spacing:-.012em; }
   .row-link, .ig{ text-decoration:none; }
+  @media (max-width:640px){
+    .list-page .row > .ig{ display:none; }                                  /* celular: só o nome, o @ sobrepunha o nome */
+    .list-body{ padding-top:calc(var(--bar-t) + 3.2rem); }                   /* o X de fechar fica acima do título, sem cobrir a última letra */
+    .list-page .list-close{ top:calc(var(--bar-t) + .6rem); right:calc(var(--bar-s) + .6rem); }
+  }
 
   /* ---------- lista ---------- */
   .big{ margin:0; padding:calc(var(--pad) * .6) var(--pad) 0; font-weight:350; line-height:.8; letter-spacing:-.045em;
@@ -468,26 +473,6 @@
   .about-foot .wide{ grid-column:span 2; }
   @media (max-width:760px){ .about-foot{ grid-template-columns:repeat(2, 1fr); } }
 </style>
-
-<script>
-// ---------------- Dia do evento (Rio) ----------------
-// Roda cedo (aqui no <head>, antes do body pintar). Modo noturno do mapa
-// foi removido — fica sempre no claro, não importa a hora. Só resta
-// decidir o dia do evento de verdade (18 ou 19/09/2026, não só "dia 18 do
-// mês atual, seja lá qual for"), usado pro pin verde/preto (ver
-// isLocationOpenNow, JS principal), a cor da cobrona (ver
-// heroStrokeLegsInRange) e o fundo do marquee no estado inicial (ver
-// .evento-hoje .event-marquee).
-(function(){
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo', year:'numeric', month:'2-digit', day:'2-digit'
-  }).formatToParts(new Date());
-  const get = t => (parts.find(p => p.type === t) || {}).value;
-  const isEventDay = get('year') === '2026' && get('month') === '09' && (get('day') === '18' || get('day') === '19');
-  window.RIO_NOW = { day: get('day'), isEventDay };
-  document.documentElement.classList.toggle('evento-hoje', isEventDay);
-})();
-</script>
 
 </head>
 <body>
@@ -869,8 +854,9 @@ async function loadLocationsFromSheet(){
     const obs = get(row, 'Sala') || get(row, 'Observações');
     const latRaw = get(row, 'Latitude');
     const lngRaw = get(row, 'Longitude');
-    const d18Raw = get(row, 'Presente dia 18/09 (X)');
-    const d19Raw = get(row, 'Presente dia 19/09 (X)');
+    // colunas de presença: qualquer cabeçalho que comece com "Presente dia" (as datas mudam a cada edição);
+    // marcou em qualquer uma delas = participa
+    const presente = headers.some(h => /^presente dia/i.test(h) && get(row, h).trim() !== '');
 
     const key = endereco;
     if (!locMap[key]){
@@ -888,8 +874,7 @@ async function loadLocationsFromSheet(){
     usedSlugs.add(slug);
     locMap[key].artistas.push({
       nome, instagram, obs, foto, bio,
-      dia18: d18Raw.trim() !== '',
-      dia19: d19Raw.trim() !== '',
+      presente,
       // usados pela lista e pela página do artista
       name: nome, slug, handles: parseHandles(get(row, 'Instagram')), photoRaw: get(row, 'Foto do trabalho (URL)'),
       sala: obs, thumbSrc: null, loc: locMap[key]
@@ -923,22 +908,14 @@ function pinLabel(loc){
   return n ? String(n).padStart(2, '0') : '?';
 }
 
-// pin verde quando o espaço tem pelo menos um artista presente no dia de
-// hoje, só durante os dias do evento (18-19/09, horário do Rio). Fora
-// dessa janela — como agora, com o evento já encerrado — fica sempre
-// preto (não mostra mais "aberto em qualquer um dos dois dias", que só
-// fazia sentido como fallback de teste ANTES do evento acontecer).
+// espaço participante (pin com degradê) = tem pelo menos um artista marcado em qualquer coluna "Presente dia ..." da planilha.
+// Acende assim que a marcação entra na planilha, sem depender do dia do evento.
 // pra ver o visual do pin aberto fora dos dias do evento: abrir a página com ?aberto=1,5 trata esses números de pin como abertos
 // (sem o parâmetro, vale só a regra real abaixo)
 const SIMULA_ABERTO = (new URLSearchParams(location.search).get('aberto') || '').split(',').map(Number).filter(Boolean);
 function isLocationOpenNow(loc){
   if (SIMULA_ABERTO.includes(locationNumberMap[loc.id])) return true;
-  const now = window.RIO_NOW;
-  if (now && now.isEventDay){
-    if (now.day === '18') return loc.artistas.some(a => a.dia18);
-    if (now.day === '19') return loc.artistas.some(a => a.dia19);
-  }
-  return false;
+  return loc.artistas.some(a => a.presente);
 }
 
 // ---------------- map (isolated in try/catch so a load failure doesn't break the rest) ----------------
