@@ -34,6 +34,8 @@
     --paper:#fff;
     /* variáveis da lista e da página do artista (vindas do catálogo) */
     --mid:#6b6b6b; --ph:#d8d8d6; --green:#39FF14;
+    /* degradê da nova edição (Figma): lima -> rosa. Vale pra cobrona e pro fundo do marquee. */
+    --grad-a:#CBFF0E; --grad-b:#FE5F8C;
     --pad:clamp(12px, 2.2vw, 32px);
     --body:clamp(1.06rem, .86rem + 1.05vw, 1.95rem);
     --thumb-w:clamp(56px, 9vw, 150px);
@@ -120,8 +122,7 @@
   .event-marquee{ position:absolute; top:0; left:0; right:0; z-index:220;
                    padding:6px 0; overflow:hidden; isolation:isolate;
                    background:#d8d8d6; }
-  .event-marquee.interacted{ background:linear-gradient(to right, #050505, #d8d8d6); }
-  html.evento-hoje .event-marquee.interacted{ background:linear-gradient(to right, #39FF14, #d8d8d6); }
+  .event-marquee.interacted{ background:linear-gradient(to right, var(--grad-a), var(--grad-b)); }
   .marquee-layer{ display:flex; align-items:center; overflow:hidden; }
   /* animation-play-state:paused até as fontes (Inter/Instrument Serif,
      carregadas via <link> no <head>, font-display:swap) terminarem de
@@ -136,8 +137,7 @@
                    animation:marquee-scroll 180s linear infinite;
                    animation-play-state:paused; }
   html.fonts-ready .marquee-track{ animation-play-state:running; }
-  .event-marquee.interacted .marquee-track{ color:#fff; }
-  html.evento-hoje .event-marquee.interacted .marquee-track{ color:#111111; }
+  .event-marquee.interacted .marquee-track{ color:#111111; }
   .marquee-seg{ display:flex; align-items:baseline; }
   /* mesma tipografia/peso do resto do site pra rótulo em caixa alta (ver
      .list-title/.about-title): sans 350, letter-spacing -0.025em */
@@ -1395,11 +1395,10 @@ function heroSnakeAdvanceLegs(dt){
   return { dist, finished };
 }
 
-// traço grosso com gradiente escuro->cinza claro por PERNA (não pelo
+// traço grosso com gradiente lima->rosa por PERNA (não pelo
 // caminho inteiro), pra cada trecho ter sua própria transição — mesmo princípio do
-// gradiente preto->branco do gerador-marca.html, cores diferentes. Ponta
-// clara (#d8d8d6) é a MESMA cor onde o degradê do header (.event-marquee)
-// termina, pra combinar as duas pontas claras do site.
+// gradiente preto->branco do gerador-marca.html, cores diferentes. As duas
+// pontas são as mesmas do degradê do header (.event-marquee).
 function heroStrokeLegsInRange(dStart, dEnd){
   const ctx = heroSnakeCtx;
   let offset = 0;
@@ -1413,11 +1412,9 @@ function heroStrokeLegsInRange(dStart, dEnd){
       if (sub.length >= 2){
         const a = leg[0], b = leg[leg.length-1];
         const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-        // nos dias do evento, a ponta escura vira verde-limão (mesmo tom
-        // dos pins/legenda) — só isso muda; a ponta clara e o marquee
-        // continuam exatamente como sempre, sem cor nenhuma
-        grad.addColorStop(0, window.RIO_NOW.isEventDay ? '#39FF14' : '#0a0a0a');
-        grad.addColorStop(1, '#d8d8d6');
+        // degradê da nova edição (Figma): lima -> rosa, o mesmo do fundo do marquee (--grad-a / --grad-b)
+        grad.addColorStop(0, '#CBFF0E');
+        grad.addColorStop(1, '#FE5F8C');
         ctx.lineWidth = heroSnakeWidth;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
