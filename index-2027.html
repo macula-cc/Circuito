@@ -331,6 +331,34 @@
   .msg a{ text-decoration:underline; text-underline-offset:3px; color:var(--ink); }
 
 
+  /* ---------------- Popup de aviso (Figma "popup", nó 18:97) ----------------
+     cartão no canto inferior esquerdo, 25px das bordas, degradê vertical lima -> rosa. Só aparece no modo mapa. */
+  .popup{ position:fixed; left:25px; bottom:25px; z-index:700; width:387px; box-sizing:border-box;
+          padding:31px 34px 29px; border-radius:18px; color:#000;
+          background:linear-gradient(to bottom, var(--grad-a), var(--grad-b));
+          font-family:var(--sans-display); font-weight:400;
+          opacity:0; transform:translateY(12px); pointer-events:none;
+          transition:opacity 0.35s ease, transform 0.35s ease; }
+  .popup.show{ opacity:1; transform:none; pointer-events:auto; }
+  .popup.mode-off{ opacity:0 !important; pointer-events:none !important; }
+  .popup-title{ margin:0; font-size:52px; line-height:normal; font-weight:400; }
+  .popup-date{ margin:28px 0 0; font-size:52px; line-height:normal; }
+  .popup-text{ margin:45px 0 0; font-size:25px; line-height:normal; max-width:319px; }
+  .popup-text p{ margin:0 0 1.21em; }
+  .popup-text p:last-child{ margin-bottom:0; }
+  .popup-close{ position:absolute; top:23px; right:16px; padding:8px; background:none; border:none; cursor:pointer; line-height:0; }
+  .popup-close img{ display:block; width:17px; height:17px; }
+  @media (max-width:780px){
+    /* no celular o cartão ocupa a largura e fica logo acima dos botões Mapa | Lista | Sobre */
+    .popup{ left:16px; right:16px; width:auto; max-width:387px;
+            bottom:calc(1.6rem + 46px + 0.8rem + env(safe-area-inset-bottom));
+            max-height:calc(100vh - 190px - env(safe-area-inset-bottom)); overflow-y:auto; padding:24px 26px 24px; }
+    .popup-title, .popup-date{ font-size:38px; }
+    .popup-date{ margin-top:20px; }
+    .popup-text{ margin-top:30px; font-size:19px; }
+    .popup-close{ top:16px; right:12px; }
+  }
+
   /* ---------------- Drawer ---------------- */
   .overlay{ position:fixed; inset:0; background:rgba(0,0,0,0.15); opacity:0; pointer-events:none;
             transition:opacity 0.25s ease; z-index:900; }
@@ -558,6 +586,16 @@
   <button class="about-btn" id="about-btn">Sobre</button>
 </div>
 
+</div>
+
+<div class="popup" id="popup" role="dialog" aria-label="Edição de Verão 2026">
+  <button class="popup-close" id="popup-close" aria-label="Fechar"><img src="assets/popup-fechar.svg" alt=""></button>
+  <h2 class="popup-title">Edição de Verão 2026</h2>
+  <p class="popup-date">11 – 12 Dez.</p>
+  <div class="popup-text">
+    <p>Nessa edição 20 ateliês abrem suas portas durante dois dias.</p>
+    <p>Confira o instagram dos artistas para conferir também programações fora do circuito.</p>
+  </div>
 </div>
 
 <div class="overlay" id="overlay"></div>
@@ -2055,10 +2093,15 @@ const aboutPage = document.getElementById('about-page');
 const switchMapBtn = document.getElementById('switch-map');
 const switchListBtn = document.getElementById('switch-list');
 
+const popupEl = document.getElementById('popup');
+setTimeout(() => popupEl.classList.add('show'), 700);
+document.getElementById('popup-close').addEventListener('click', () => popupEl.classList.remove('show'));
+
 let currentMode = 'map'; // 'map' | 'list' | 'about'
 
 function applyMode(mode){
   currentMode = mode;
+  popupEl.classList.toggle('mode-off', mode !== 'map');
   heroEl.classList.toggle('lifted', mode !== 'map');
   // a .list-page fica parada (é a camada de base); o "sobre" desliza por
   // cima dela — .active controla o translateY, não display, pra dar a
