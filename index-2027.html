@@ -43,7 +43,7 @@
        Rio) — ver script no <head>, que sobrescreve isso cedo, antes do
        body pintar. Só afeta o mapa; o resto do site (lista, sobre) nunca
        muda de cor. */
-    --map-bg:#FFFFFF;
+    --map-bg:#FFE6F9;
   }
   *{ box-sizing:border-box; }
   html, body{ height:100%; overflow:hidden; }
@@ -1076,14 +1076,15 @@ function addStationMarkers(){
 // vetorial (cada feição chega com seu próprio tipo/nome, ao contrário do
 // tile raster, que a gente só via como pixels prontos e tinha que filtrar
 // por aproximação). Fixo — modo noturno foi removido, sempre claro.
-// nova edição: mapa de contorno — fundo branco em tudo e só as linhas das ruas (rosa), como num mapa impresso.
+// nova edição: mapa de contorno — terra em rosa claro, água branca e as linhas das ruas em rosa, como num mapa impresso.
 // Rua = miolo branco (road) com contorno rosa (roadCasing); trilhos/caminhos, que não têm contorno próprio, viram linha rosa.
+const LAND = '#FFE6F9';        // terra: o rosa das linhas (#FE80E0) a 20% sobre o branco
 const MONO_COLORS = {
-  background: '#FFFFFF', water: '#FFFFFF', landuse: '#FFFFFF', building: '#FFFFFF',
-  buildingOutline: '#FFFFFF', road: '#FFFFFF', roadCasing: '#FE80E0',
+  background: LAND, water: '#FFFFFF', landuse: LAND, building: LAND,
+  buildingOutline: LAND, road: LAND, roadCasing: '#FE80E0',
   boundary: '#FFFFFF', text: '#FE80E0', textHalo: '#FFFFFF'
 };
-// espessura das ruas (px) por zoom: miolo branco + contorno rosa. O contorno (STROKE) cresce com o zoom, mas bem menos que a rua.
+// espessura das ruas (px) por zoom: miolo rosa claro (igual à terra) + contorno rosa. O contorno (STROKE) cresce com o zoom, mas bem menos que a rua.
 // Só avenidas e ruas principais, em TODOS os zooms: ruas menores nunca entram, pra o mapa não ganhar "sujeira" ao aproximar.
 const STROKE_Z = [[10,1.6],[12,1.8],[13,2.2],[14,2.4],[15,2.8],[16,3.2],[17,3.6],[18,4],[20,4.5]];
 const FILL_Z = {
