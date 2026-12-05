@@ -646,10 +646,13 @@ function imgTry(job){
 function setupMarquee(){
   const track = document.getElementById('marquee-track');
   if (!track) return;
-  const numAddresses = LOCATIONS.length;
-  const numArtists = LOCATIONS.reduce((sum, l) => sum + l.artistas.length, 0);
-  const ateliesHTML = numAddresses > 0 ? `<span class="marquee-item">${numAddresses} Ateliês abertos</span>` : '';
-  const artistsHTML = numAddresses > 0 ? `<span class="marquee-item">${numArtists} Artistas participantes</span>` : '';
+  // só contam os participantes (marcados em alguma coluna "Presente dia ..."): um espaço com vários artistas
+  // conta uma vez como ateliê e cada artista conta individualmente
+  const numAddresses = LOCATIONS.filter(l => l.artistas.some(a => a.presente)).length;
+  const numArtists = LOCATIONS.reduce((sum, l) => sum + l.artistas.filter(a => a.presente).length, 0);
+  const loaded = LOCATIONS.length > 0;
+  const ateliesHTML = loaded ? `<span class="marquee-item">${numAddresses} Ateliês abertos</span>` : '';
+  const artistsHTML = loaded ? `<span class="marquee-item">${numArtists} Artistas participantes</span>` : '';
   const groupHTML = `
     <span class="marquee-item mi-serif">Edição II: Presente de Natal</span>
     ${ateliesHTML}
