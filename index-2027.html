@@ -170,7 +170,7 @@
   .legend-item{ display:flex; align-items:center; gap:0.32rem; white-space:nowrap; }
   .legend-dot{ width:10px; height:10px; border-radius:50%; position:relative; flex-shrink:0; }
   .legend-dot::before{ content:''; position:absolute; inset:1px; border-radius:50%; filter:blur(1px); z-index:-1; }
-  .legend-dot.aberto::before{ background:#39FF14; }
+  .legend-dot.aberto::before{ background:radial-gradient(circle closest-side, var(--grad-a) 0%, var(--grad-a) 50%, var(--grad-b) 100%); }
   .legend-dot.fechado::before{ background:#171717; }
 
   @media (max-width:640px){
@@ -198,8 +198,10 @@
   .switcher button::before{ content:''; position:absolute; inset:2px; border-radius:999px;
                              background:#171717; filter:blur(2px); z-index:-1;
                              opacity:0; transition:opacity 0.2s ease; }
-  .switcher button.active{ color:#fff; }
-  .switcher button.active::before{ opacity:1; }
+  /* botão ativo com o degradê do pin aberto (lima no miolo -> rosa na borda). Em vez de radial-gradient (que vira uma elipse solta
+     dentro da pílula), a borda rosa é uma sombra INTERNA do próprio ::before: segue exatamente o contorno do botão. */
+  .switcher button.active{ color:#111111; }
+  .switcher button.active::before{ opacity:1; background:var(--grad-a); box-shadow:inset 0 0 12px 2px var(--grad-b); }
   .switcher button:not(.active):hover{ background:rgba(255,255,255,0.35); }
 
   /* botão "sobre": separado do toggle mapa/lista, mas segue o mesmo visual
@@ -248,8 +250,11 @@
      JS), preto quando não. */
   .pin.fechado::before{ background:#171717; }
   .pin.fechado{ color:#fff; }
-  .pin.aberto::before{ background:#39FF14; }
-  .pin.aberto{ color:#173318; }
+  /* aberto: degradê radial do Figma, invertido — lima (--grad-a) sólido até metade do raio, depois vai pro rosa (--grad-b) na borda;
+     o blur do ::before esfuma a ponta */
+  /* inset:0 (os fechados usam 2px): o núcleo ocupa o pin inteiro pra ele não parecer menor que os pretos */
+  .pin.aberto::before{ inset:0; background:radial-gradient(circle closest-side, var(--grad-a) 0%, var(--grad-a) 50%, var(--grad-b) 100%); }
+  .pin.aberto{ color:#111111; }
 
   /* transit stations (metrô/VLT): blue circular badge with letter — click
      to see the name and type in a popup. Two distinct blue tones (not a
@@ -931,7 +936,11 @@ function pinLabel(loc){
 // dessa janela — como agora, com o evento já encerrado — fica sempre
 // preto (não mostra mais "aberto em qualquer um dos dois dias", que só
 // fazia sentido como fallback de teste ANTES do evento acontecer).
+// pra ver o visual do pin aberto fora dos dias do evento: abrir a página com ?aberto=1,5 trata esses números de pin como abertos
+// (sem o parâmetro, vale só a regra real abaixo)
+const SIMULA_ABERTO = (new URLSearchParams(location.search).get('aberto') || '').split(',').map(Number).filter(Boolean);
 function isLocationOpenNow(loc){
+  if (SIMULA_ABERTO.includes(locationNumberMap[loc.id])) return true;
   const now = window.RIO_NOW;
   if (now && now.isEventDay){
     if (now.day === '18') return loc.artistas.some(a => a.dia18);
