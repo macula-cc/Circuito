@@ -384,9 +384,9 @@
   /* indicadores de data (Figma 22:336 aberto / 22:337 fechado / 22:339 não participante): 12px, padding 6px 8px, raio 12px, brilho rosa por dentro */
   .day-badges{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:0.6rem; }
   .day-label{ font-family:var(--sans-display); font-size:12px; line-height:normal; color:#000; }
-  .day-pill{ display:inline-flex; align-items:center; justify-content:center; padding:6px 8px; border-radius:12px;
+  .day-pill{ display:inline-flex; align-items:center; justify-content:center; padding:0.5em 0.667em; border-radius:1em;
              font-family:var(--sans-display); font-weight:400; font-size:12px; line-height:normal; white-space:nowrap;
-             box-shadow:inset 0 0 18px 0 var(--grad-b); }
+             box-shadow:inset 0 0 1.5em 0 var(--grad-b); }   /* em: a 12px dá 6px 8px / raio 12 / brilho 18, como no Figma, e escala com a fonte */
   .day-pill.aberto{ background:var(--grad-a); color:#000; }
   .day-pill.fechado{ background:#636363; color:var(--grad-b); }   /* fechado e Não Participante: texto rosa */
   .photo-note{ font-family:var(--sans-display); font-size:0.75rem; color:var(--gray); font-style:italic; margin-top:0.9rem; grid-column:1 / -1; }
@@ -420,10 +420,15 @@
   .a-close::before, .a-close::after{ content:''; position:absolute; width:38%; height:1.5px; background:var(--ink); border-radius:2px; }
   .a-close::before{ transform:rotate(45deg); } .a-close::after{ transform:rotate(-45deg); }
   .a-close:hover{ transform:scale(1.12); background:rgba(255,255,255,.45); }
+  /* "Aberto:" + chips na página do artista: mesmo tamanho do corpo de texto, chips crescem junto (medidas em em) */
+  .a-open{ display:flex; flex-wrap:wrap; align-items:center; gap:.4em; margin:0 0 .9em; font-size:var(--body); line-height:1.25; }
+  .a-open:empty{ display:none; }
+  .a-open .day-label, .a-open .day-pill{ font-size:1em; }
   .a-meta{ padding:calc(var(--pad) * .5) var(--pad) calc(var(--pad) * 4); }
   .a-meta > *{ opacity:0; transform:translateY(18px); }
   .artist.revealed .a-meta > *{ opacity:1; transform:none; transition:opacity .8s var(--ease), transform .8s var(--ease); }
-  .artist.revealed .a-meta > :nth-child(2){ transition-delay:.12s; }
+  .artist.revealed .a-meta > :nth-child(2){ transition-delay:.08s; }
+  .artist.revealed .a-meta > :nth-child(3){ transition-delay:.16s; }
   .a-igs{ display:flex; flex-wrap:wrap; gap:0 .5em; margin-top:.3em; font-size:var(--body); }
   .a-igs .lbl{ margin-right:.1em; }
   .a-igs .ig{ font-size:inherit; }
@@ -570,6 +575,7 @@
     <div class="a-gap" id="aGap"></div>
   </div>
   <div class="a-meta">
+    <div class="a-open" id="aOpen"></div>
     <div class="a-bio" id="aBio"></div>
     <div class="a-igs" id="aIgs"></div>
   </div>
@@ -1778,16 +1784,10 @@ function openDrawer(locId){
     body.appendChild(name);
     body.appendChild(meta);
 
-    // "Aberto:" + um chip lima só pras datas em que o artista abre (os dias sem marcação não aparecem).
-    // Sem nenhum dia marcado na planilha: um só chip "Não Participante".
     if (art.dias && art.dias.length){
       const badges = document.createElement('div');
       badges.className = 'day-badges';
-      const pill = (cls, text) => { const b = document.createElement('span'); b.className = 'day-pill ' + cls; b.textContent = text; badges.appendChild(b); };
-      if (art.presente){
-        const lbl = document.createElement('span'); lbl.className = 'day-label'; lbl.textContent = 'Aberto:'; badges.appendChild(lbl);
-        art.dias.filter(d => d.on).forEach(d => pill('aberto', d.label));
-      } else pill('fechado', 'Não Participante');
+      fillOpenInfo(art, badges);
       body.appendChild(badges);
     }
 
@@ -1809,6 +1809,17 @@ function openDrawer(locId){
   setActivePin(locId);
   overlay.classList.add('open');
   drawer.classList.add('open');
+}
+// "Aberto:" + um chip lima só pras datas em que o artista abre (os dias sem marcação não aparecem).
+// Sem nenhum dia marcado na planilha: um só chip "Não participa da edição". Usado no drawer e na página do artista.
+function fillOpenInfo(art, container){
+  container.textContent = '';
+  if (!art.dias || !art.dias.length) return;
+  const pill = (cls, text) => { const b = document.createElement('span'); b.className = 'day-pill ' + cls; b.textContent = text; container.appendChild(b); };
+  if (art.presente){
+    const lbl = document.createElement('span'); lbl.className = 'day-label'; lbl.textContent = 'Aberto:'; container.appendChild(lbl);
+    art.dias.filter(d => d.on).forEach(d => pill('aberto', d.label));
+  } else pill('fechado', 'Não participa da edição');
 }
 function closeDrawer(){
   overlay.classList.remove('open');
@@ -1878,7 +1889,7 @@ function renderList(){
 }
 
 // ---------------- página do artista + transição (a miniatura vira o hero) ----------------
-const artistEl = $('#artist'), aTop = $('#aTop'), aHero = $('#aHero'), aPhoto = $('#aPhoto'), aName = $('#aName'), aNameW = $('#aNameW'), aNameBar = $('#aNameBar'), aGap = $('#aGap'), aIgs = $('#aIgs'), aBio = $('#aBio');
+const artistEl = $('#artist'), aTop = $('#aTop'), aHero = $('#aHero'), aPhoto = $('#aPhoto'), aName = $('#aName'), aNameW = $('#aNameW'), aNameBar = $('#aNameBar'), aGap = $('#aGap'), aIgs = $('#aIgs'), aBio = $('#aBio'), aOpen = $('#aOpen');
 let current = null, origin = null, currentOrigin = null, openedFromList = false, busy = null;
 
 function fitName(){
@@ -1909,6 +1920,7 @@ artistEl.addEventListener('scroll', () => {
 
 function fillArtist(a){
   aName.firstElementChild.textContent = a.name; aNameW.firstElementChild.textContent = a.name;
+  fillOpenInfo(a, aOpen);
   aIgs.innerHTML = a.handles.length ? '<span class="lbl">instagram:</span>' + a.handles.map(igHTML).join('') : '';
   aBio.className = 'a-bio';
   if (a.bio){ aBio.innerHTML = ''; a.bio.split(/\n+/).forEach(t => { const p = document.createElement('p'); p.textContent = t; aBio.appendChild(p); }); }
