@@ -43,7 +43,7 @@
        Rio) — ver script no <head>, que sobrescreve isso cedo, antes do
        body pintar. Só afeta o mapa; o resto do site (lista, sobre) nunca
        muda de cor. */
-    --map-bg:#FFE6F9;
+    --map-bg:#FFDFE8;
   }
   *{ box-sizing:border-box; }
   html, body{ height:100%; overflow:hidden; }
@@ -1078,11 +1078,12 @@ function addStationMarkers(){
 // por aproximação). Fixo — modo noturno foi removido, sempre claro.
 // nova edição: mapa de contorno — terra em rosa claro, água branca e as linhas das ruas em rosa, como num mapa impresso.
 // Rua = miolo branco (road) com contorno rosa (roadCasing); trilhos/caminhos, que não têm contorno próprio, viram linha rosa.
-const LAND = '#FFE6F9';        // terra: o rosa das linhas (#FE80E0) a 20% sobre o branco
+const PINK = '#FE5F8C';        // rosa das linhas e dos textos
+const LAND = '#FFDFE8';        // terra e miolo das ruas: o rosa acima a 20% sobre o branco
 const MONO_COLORS = {
   background: LAND, water: '#FFFFFF', landuse: LAND, building: LAND,
-  buildingOutline: LAND, road: LAND, roadCasing: '#FE80E0',
-  boundary: '#FFFFFF', text: '#FE80E0', textHalo: '#FFFFFF'
+  buildingOutline: LAND, road: LAND, roadCasing: PINK,
+  boundary: '#FFFFFF', text: PINK, textHalo: '#FFFFFF'
 };
 // espessura das ruas (px) por zoom: miolo rosa claro (igual à terra) + contorno rosa. O contorno (STROKE) cresce com o zoom, mas bem menos que a rua.
 // Só avenidas e ruas principais, em TODOS os zooms: ruas menores nunca entram, pra o mapa não ganhar "sujeira" ao aproximar.
