@@ -486,32 +486,29 @@
      (o .hero ainda cuida de cobrir tudo quando o modo é "map"). */
   /* a página fica entre as barras e entra deslizando da esquerda pra direita (nasce por baixo da barra esquerda) */
   .about-page{ position:fixed; left:var(--bar-s); right:var(--bar-s); top:var(--bar-t); bottom:var(--bar-b); z-index:2; background:#0a0a0a;
-               overflow-y:auto; -webkit-overflow-scrolling:touch;
+               display:flex; flex-direction:column; overflow:hidden;
                transform:translateX(-100%);
                transition:transform 0.55s cubic-bezier(.16,1,.3,1); }
   .about-page.active{ transform:translateX(0); }
-  .about-page .about-close{ position:fixed;
-             top:calc(var(--bar-t) + 1rem); right:calc(var(--bar-s) + 1rem);
-             background:rgba(255,255,255,0.12); color:#fff; z-index:2; }
-  .about-page .about-close:hover{ background:rgba(255,255,255,0.22); }
+  /* faixa de cima fixa só com o X (branco, sem bolinha): o texto rola embaixo dela e nunca passa por trás do X */
+  .about-top{ flex:none; display:flex; justify-content:flex-end; align-items:center; height:3.4rem; padding:0 1.4rem; }
+  .about-close{ position:relative; width:15px; height:17px; padding:0; border:none; background:none; cursor:pointer; }
+  .about-close::after{ content:''; position:absolute; inset:-12px; }
+  .about-close img{ position:absolute; left:0; top:-0.1px; width:17.12px; height:17.24px; max-width:none; }
+  .about-scroll{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
 
-  .about-body{ width:100%;
-               padding:3.4rem 0 0; }
-
-  .about-head{ margin:0 var(--pad) 2rem; }
-  .about-title{ font-family:var(--sans-display); font-weight:350; text-transform:uppercase; letter-spacing:-0.025em;
-                color:#fff; font-size:2rem; margin:0; }
+  .about-body{ width:100%; padding:0.6rem 0 0; }
 
   /* texto na mesma diagramação do texto de abertura do catálogo: corpo grande fluido, entrelinha curta, margem lateral --pad */
   .about-main{ max-width:1180px; padding:0 var(--pad); }
   .about-main p{ font-family:var(--sans-display); font-weight:380; letter-spacing:-.012em; font-size:var(--body); line-height:1.22;
-                 color:#cfcfcf; margin:0 0 1em; }
+                 color:#FFFFFF; margin:0 0 1em; }
   .about-main p:last-child{ margin-bottom:0; }
 
   /* rodapé em 4 colunas, igual ao do catálogo */
   .about-foot{ display:grid; grid-template-columns:repeat(4, 1fr); gap:var(--pad);
                padding:calc(var(--pad) * 4) var(--pad) calc(6.5rem + env(safe-area-inset-bottom)); /* folga pro toggle fixo não cobrir o fim */
-               font-family:var(--sans-display); font-size:clamp(.72rem, .6rem + .35vw, .95rem); line-height:1.28; color:#cfcfcf; }
+               font-family:var(--sans-display); font-size:clamp(.72rem, .6rem + .35vw, .95rem); line-height:1.28; color:#FFFFFF; }
   .about-foot p{ margin:0 0 .9em; }
   .about-foot a{ color:#fff; text-decoration:underline; text-underline-offset:2px; }
   .about-foot .wide{ grid-column:span 2; }
@@ -534,9 +531,8 @@
 </div>
 
 <div class="about-page" id="about-page">
-  <button class="about-close icon-close" id="about-close" aria-label="Fechar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
-  <div class="about-body">
-    <div class="about-head"><h2 class="about-title">Circuito de Ateliês do Centro</h2></div>
+  <div class="about-top"><button class="about-close" id="about-close" aria-label="Fechar"><img src="assets/sobre-fechar.svg" alt=""></button></div>
+  <div class="about-scroll"><div class="about-body">
     <div class="about-main">
       <p>O CIRCUITO DE ATELIÊS DO CENTRO nasce da articulação de uma rede de artistas que compartilham o desejo de fortalecer a cena artística contemporânea do Centro do Rio de Janeiro e ampliar as possibilidades de encontro entre arte, cidade e público. Em uma região historicamente marcada pela diversidade cultural e pela efervescência de sua produção artística, o projeto volta o olhar para os lugares onde a arte acontece antes de chegar às exposições: os ateliês, como espaços de pesquisa, experimentação e criação, onde obras, ideias e processos ganham forma.</p>
       <p>Mais do que apresentar trabalhos, o Circuito propõe abrir as portas dos ateliês e aproximar o público do fazer artístico, possibilitando o contato direto com artistas, suas pesquisas e os contextos em que suas práticas se desenvolvem. A iniciativa valoriza, assim, a dimensão experimental da arte e revela os caminhos que antecedem a obra finalizada.</p>
@@ -550,7 +546,7 @@
       <div><p>Apoio institucional:<br>Secretaria da Cultura e Economia Criativa<br>Casa Proeza</p></div>
       <div class="wide"><p>Mapa:<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> contributors, tiles por <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> (© <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a>), biblioteca <a href="https://maplibre.org" target="_blank" rel="noopener">MapLibre GL JS</a>.</p></div>
     </footer>
-  </div>
+  </div></div>
 </div>
 
 <div class="hero">
