@@ -26,7 +26,6 @@
     --serif: 'Instrument Serif', Georgia, 'Iowan Old Style', 'Times New Roman', ui-serif, serif;
     --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --sans-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --ink:#111;
     --line: rgba(0,0,0,0.15);
     --gray: #6b6b6b;
@@ -222,7 +221,7 @@
      no hover/active. */
   .pin{ width:24px; height:24px; border-radius:50%; position:relative;
         display:flex; align-items:center; justify-content:center;
-        font-family:var(--mono); font-size:0.6rem; font-weight:500; letter-spacing:0.01em;
+        font-family:var(--sans-display); font-size:0.6rem; font-weight:500; letter-spacing:0.01em; font-variant-numeric:tabular-nums;
         transition:transform 0.18s cubic-bezier(.4,0,.2,1), box-shadow 0.18s ease;
         transform:scale(1); }
   .pin::before{ content:''; position:absolute; inset:2px; border-radius:50%;
@@ -296,6 +295,25 @@
               padding:calc(var(--bar-t) + 1.6rem) var(--bar-s) calc(var(--bar-b) + 2rem + env(safe-area-inset-bottom)); }
   .list-page{ font-family:var(--sans-display); font-weight:380; letter-spacing:-.012em; }
   .row-link, .ig{ text-decoration:none; }
+  /* toggle Artistas | Endereços (Figma 29:455): cartão cinza claro com brilho rosa; o ativo é uma pílula branca */
+  .list-toggle{ display:inline-flex; align-items:center; gap:24px; padding:8px; margin:calc(var(--pad) * .9) var(--pad) 0; border-radius:12px;
+                background:var(--bar-bg); box-shadow:0 4px 4px rgba(0,0,0,0.15), 0 1px 1.5px rgba(0,0,0,0.3), inset 0 0 14px 0 var(--grad-b); }
+  .list-toggle button{ border:0; background:transparent; padding:10px; border-radius:12px; cursor:pointer; color:#000;
+                       font-family:var(--sans-display); font-weight:400; font-size:18px; line-height:normal; white-space:nowrap; }
+  .list-toggle button.active{ background:#FFFFFF; box-shadow:0 1px 1px rgba(0,0,0,0.3), 0 2px 3px rgba(0,0,0,0.15); }
+  /* lista por endereço: sem foto; número do pin no lugar da miniatura, nome do espaço e endereço */
+  .list-end[hidden]{ display:none; }
+  .row-end .row-link{ background:none; border:0; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; }
+  .end-num{ flex:none; width:var(--thumb-w); font-size:clamp(1rem, .6rem + 1.2vw, 1.8rem); letter-spacing:-.02em; color:var(--mid); font-variant-numeric:tabular-nums; }
+  .end-addr{ flex:none; font-size:clamp(.8rem, .62rem + .75vw, 1.25rem); white-space:nowrap; color:var(--mid); }
+  .end-addr-m{ display:none; }
+  .row-end.pending .name{ color:var(--mid); }
+  @media (max-width:640px){
+    .end-addr-d{ display:none; }
+    .row-end .row-link{ align-items:flex-start; }                             /* número alinhado ao nome, não ao meio do bloco */
+    .end-num{ padding-top:.2em; }
+    .end-addr-m{ display:block; white-space:normal; font-size:.85rem; line-height:1.25; flex:none; }
+  }
   @media (max-width:640px){
     .list-page .row > .ig{ display:none; }                                  /* celular: só o nome, o @ sobrepunha o nome */
   }
@@ -504,7 +522,12 @@
 <div class="list-page" id="list-page">
   <div class="list-body">
     <h2 class="big" id="big"><span>Artistas</span></h2>
+    <div class="list-toggle" role="group" aria-label="Lista por artista ou por endereço">
+      <button id="lt-artistas" class="active" aria-pressed="true">Artistas</button>
+      <button id="lt-enderecos" aria-pressed="false">Endereços</button>
+    </div>
     <ul class="list" id="list"></ul>
+    <ul class="list list-end" id="list-end" hidden></ul>
   </div>
 </div>
 
@@ -1863,6 +1886,49 @@ function prefetchMid(a, row){
   });
 }
 function igHTML(h){ return `<a class="ig" href="https://instagram.com/${h}" target="_blank" rel="noopener">@${h}</a>`; }
+// ---------- lista por endereço (a de antes, no layout novo): número do pin, espaço, endereço e situação na edição ----------
+const listEndEl = $('#list-end');
+function goToLocation(loc){
+  applyMode('map');
+  setTimeout(() => focusMapOnLocation(loc), 50);
+  openDrawer(loc.id);
+}
+function renderEnderecos(){
+  listEndEl.textContent = '';
+  const sorted = LOCATIONS.slice().sort((a, b) => (a.local || a.endereco).localeCompare(b.local || b.endereco, 'pt-BR', { sensitivity:'base' }));
+  const frag = document.createDocumentFragment();
+  sorted.forEach(loc => {
+    const part = loc.artistas.some(a => a.presente);
+    const title = loc.local || (part ? loc.endereco : 'Ateliê');            // mesma regra do drawer: o endereço só aparece nos espaços com participantes
+    const addr = part && loc.local ? loc.endereco : '';
+    const li = document.createElement('li'); li.className = 'row row-end in' + (loc.lat == null ? ' pending' : '');
+    li.innerHTML = '<button class="row-link" type="button"><span class="end-num"></span><span class="row-text"><span class="name"></span><span class="end-addr end-addr-m"></span><span class="row-open"></span></span></button><span class="end-addr end-addr-d"></span>';
+    li.querySelector('.end-num').textContent = pinLabel(loc);
+    li.querySelector('.name').textContent = title;
+    li.querySelectorAll('.end-addr').forEach(e => { e.textContent = addr; if (!addr) e.style.display = 'none'; });
+    // situação do espaço: "Aberto:" + as datas em que algum artista abre, ou "Não participa da edição"
+    const ref = loc.artistas.find(a => a.dias && a.dias.length);
+    const dias = ref ? ref.dias.map((d, i) => ({ label: d.label, on: loc.artistas.some(a => a.dias && a.dias[i] && a.dias[i].on) })) : [];
+    fillOpenInfo({ dias, presente: part }, li.querySelector('.row-open'));
+    li.querySelector('.row-link').addEventListener('click', () => goToLocation(loc));
+    frag.appendChild(li);
+  });
+  listEndEl.appendChild(frag);
+}
+// toggle Artistas | Endereços
+const ltArt = $('#lt-artistas'), ltEnd = $('#lt-enderecos');
+function setListKind(kind){
+  const end = kind === 'enderecos';
+  listEl.hidden = end; listEndEl.hidden = !end;
+  ltArt.classList.toggle('active', !end); ltEnd.classList.toggle('active', end);
+  ltArt.setAttribute('aria-pressed', String(!end)); ltEnd.setAttribute('aria-pressed', String(end));
+  bigEl.firstElementChild.textContent = end ? 'Endereços' : 'Artistas';
+  fitBig();
+  listPageEl.scrollTop = 0;
+}
+ltArt.addEventListener('click', () => setListKind('artistas'));
+ltEnd.addEventListener('click', () => setListKind('enderecos'));
+
 function renderList(){
   const hydrate = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
@@ -2136,6 +2202,7 @@ async function boot(){
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity:'base' }));
   ARTISTS.forEach(a => BY_SLUG.set(a.slug, a));
   renderList();
+  renderEnderecos();
   fitBig(); document.fonts.ready.then(fitBig);
   route();
 }
