@@ -116,6 +116,7 @@
   /* itens de 16px de distância (8px de cada lado): serifado 35px alternando com Inter 28px em caixa alta */
   .marquee-item{ font-family:var(--sans-display); font-weight:400; text-transform:uppercase; font-size:28px; line-height:normal; padding:0 8px; }
   .marquee-item.mi-serif{ font-family:var(--serif); text-transform:none; font-size:35px; }
+  .marquee-item.mi-serif em{ font-style:italic; }   /* "Presente de Natal" em Instrument Serif itálico */
   @keyframes marquee-scroll{ from{ transform:translateX(0); } to{ transform:translateX(-50%); } }
   @media (max-width:640px){
     .marquee-item{ font-size:18px; padding:0 6px; }
@@ -553,7 +554,7 @@
 <div class="hero">
   <div id="map"></div>
 
-  <div class="info" id="info" role="region" aria-label="Edição II: Presente de Natal" aria-expanded="false">
+  <div class="info" id="info" role="region" aria-label="Edição II Presente de Natal" aria-expanded="false">
     <div class="info-main">
       <div class="info-text">
         <div class="info-body">
@@ -694,7 +695,7 @@ function setupMarquee(){
   const ateliesHTML = loaded ? `<span class="marquee-item">${numAddresses} Ateliês abertos</span>` : '';
   const artistsHTML = loaded ? `<span class="marquee-item">${numArtists} Artistas participantes</span>` : '';
   const groupHTML = `
-    <span class="marquee-item mi-serif">Edição II: Presente de Natal</span>
+    <span class="marquee-item mi-serif">Edição II <em>Presente de Natal</em></span>
     ${ateliesHTML}
     <span class="marquee-item mi-serif">11 &amp; 12 de Dezembro</span>
     ${artistsHTML}

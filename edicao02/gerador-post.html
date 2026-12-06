@@ -8,7 +8,7 @@
 <title>Gerador de Post — Circuito de Ateliês do Centro</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&family=Instrument+Serif&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
 <style>
   :root{
     --verde:#CBFF0E; --rosa:#FE5F8C; --cinza:#F2F2F7; --ink:#111;
@@ -196,8 +196,13 @@ function drawText(c, s, color){
     const w1 = c.measureText(t1).width;
     c.font = `400 ${36.907 * s}px Inter`;
     const gap = c.measureText('  ').width;
+    // "Edição II" em Instrument Serif e "Presente de Natal" em Instrument Serif itálico
+    const x2 = 33 * s + w1 + gap;
     c.font = `400 ${43.706 * s}px "Instrument Serif"`;
-    c.fillText('Edição II: Presente de Natal', 33 * s + w1 + gap, base);
+    c.fillText('Edição II ', x2, base);
+    const wEd = c.measureText('Edição II ').width;
+    c.font = `italic 400 ${43.706 * s}px "Instrument Serif"`;
+    c.fillText('Presente de Natal', x2 + wEd, base);
   };
   topLine(103 / 2); topLine((1247 + H) / 2);   // faixa de cima: 0–103 · faixa de baixo: 1247–1350
   // duas linhas de 2px, de ponta a ponta, na cor do texto, à mesma distância do topo e da base (a de baixo é a referência: y=1245–1247,
@@ -314,7 +319,7 @@ $('btnBaixar').addEventListener('click', async () => {
 /* ---------- fontes ---------- */
 redraw();
 Promise.all([
-  document.fonts.load('400 36px Inter'), document.fonts.load('400 44px "Instrument Serif"'),
+  document.fonts.load('400 36px Inter'), document.fonts.load('400 44px "Instrument Serif"'), document.fonts.load('italic 400 44px "Instrument Serif"'),
   document.fonts.load('400 212px Inter')
 ]).then(() => document.fonts.ready).then(() => { glowCache.clear(); redraw(); }).catch(redraw);
 </script>
