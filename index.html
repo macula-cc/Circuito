@@ -24,14 +24,17 @@
     --serif: 'Instrument Serif', Georgia, 'Iowan Old Style', 'Times New Roman', ui-serif, serif;
     --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     --sans-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --ink:#111;
     --line: rgba(0,0,0,0.15);
     --gray: #6b6b6b;
     --hover: #f0f0f0;
     --paper:#fff;
     /* variáveis da lista e da página do artista (vindas do catálogo) */
-    --mid:#6b6b6b; --ph:#d8d8d6; --green:#39FF14;
+    --mid:#6b6b6b; --ph:#d8d8d6; --green:var(--grad-a);   /* fundo da página do artista e do morph: o lima do degradê */
+    /* degradê da nova edição (Figma): lima -> rosa. Vale pra cobrona e pro fundo do marquee. */
+    --grad-a:#CBFF0E; --grad-b:#FE5F8C;
+    /* moldura do site (Figma): barras de cinza claro em volta do mapa */
+    --bar-bg:#F2F2F7; --bar-t:60px; --bar-s:62px; --bar-b:62px;
     --pad:clamp(12px, 2.2vw, 32px);
     --body:clamp(1.06rem, .86rem + 1.05vw, 1.95rem);
     --thumb-w:clamp(56px, 9vw, 150px);
@@ -41,9 +44,10 @@
        Rio) — ver script no <head>, que sobrescreve isso cedo, antes do
        body pintar. Só afeta o mapa; o resto do site (lista, sobre) nunca
        muda de cor. */
-    --map-bg:#C8C8CA;
+    --map-bg:#F5F5F6;
   }
   *{ box-sizing:border-box; }
+  @media (max-width:640px){ :root{ --bar-t:44px; --bar-s:36px; --bar-b:52px; } }
   html, body{ height:100%; overflow:hidden; }
   body{ margin:0; color:var(--ink); font-family:var(--sans); background:var(--paper); }
   a{ color:inherit; }
@@ -52,7 +56,7 @@
      cima do nosso CSS mesmo com format-detection setado */
   a[x-apple-data-detectors]{ color:inherit !important; text-decoration:inherit !important; }
   button{ font:inherit; touch-action:manipulation; }
-  .row, .row-link, .drawer-close, .switcher button, .artist a, .artist button{ -webkit-tap-highlight-color:transparent; }
+  .row, .row-link, .drawer-close, .bar-bottom button, .bar-right, .artist a, .artist button{ -webkit-tap-highlight-color:transparent; }
 
   /* ---------------- Hero: full-bleed map (always mounted) ---------------- */
   /* isolation:isolate contém o mix-blend-mode:multiply do .map-dim (TESTE)
@@ -70,20 +74,12 @@
      JS), camada por camada, em vez de um filtro aproximado por cima do raster */
   .maplibregl-map{ background:var(--map-bg); font-family:var(--sans); }
 
-  /* cinza bem claro, levemente transparente (10%) — dá pra ver o mapa de
-     leve por baixo (ruas, quarteirões, pontos) em vez de esconder tudo.
-     Sem blur: o mapa aparece nítido, só suave. Não é branco puro — mesmo
-     tom do fundo inicial do .event-marquee, pra combinar as duas faixas.
-     Some no primeiro toque, junto com a marca. */
-  .map-dim{ position:absolute; inset:0; z-index:150; background:rgba(216,216,214,0.90);
-            pointer-events:none; transition:opacity 0.6s ease; }
-  .map-dim.hidden{ opacity:0; }
 
   /* "cobrona" decorativa: mesmo princípio de animação do "circuito vivo"
      do gerador de vídeo (desenha progressivamente, depois apaga, recomeça
      de outro ponto), sem os pinos numerados (só a linha), com o gradiente
      escuro->cinza claro por perna (ver heroStrokeLegsInRange, JS). Fica
-     ACIMA do .map-dim (150) pra ficar visível por cima do véu cinza. Some
+     ACIMA do mapa, da legenda e do popup (que ficam por baixo dela no primeiro momento). Some
      junto com o overlay quando o hero encolhe (ver shrinkHero). O
      nome/data/edição do evento vivem só na marquee do topo (ver
      .event-marquee), não tem mais texto por cima da marca. */
@@ -96,120 +92,110 @@
                        transition:opacity 0.6s ease; }
   .hero-snake-canvas.hidden{ opacity:0; }
 
-  /* ---------------- Marquee do evento (topo) ----------------
-     faixa full-bleed no topo com o nome/data/edição se repetindo em
-     scroll horizontal contínuo — substitui o hero-title grande centralizado
-     usado antes. Fundo em degradê preto->cinza bem claro (nunca chega no
-     branco puro na PONTA CLARA DO DEGRADÊ, senão o texto branco sumiria
-     de vez ali) FIXO na faixa (não anda junto com o texto). Texto branco
-     sólido nesse estado (fora dos dias do evento), sem mix-blend-mode nem
-     mask-image — as duas técnicas testadas pra inverter a cor
-     automaticamente deixavam o texto com aliasing pior (percebido como
-     "pixelado", sobretudo em telas retina); cor sólida lisa garante a
-     mesma qualidade de renderização do resto do site.
-     Antes da 1ª interação, fundo cinza chapado (mesmo tom do .map-dim, sem
-     transparência) com texto preto, sempre — nos dias do evento ou não.
-     Só depois que a marca some (shrinkHero) e vira o degradê (.interacted)
-     é que muda: nos dias do evento a ponta escura vira verde-limão (mesmo
-     tom dos pins/cobrinha) em vez de preto — e o texto continua PRETO
-     também (não branco, que sumiria em cima do verde); fora do evento
-     continua o degradê preto->cinza de sempre, com texto branco de sempre
-     (branco não sumiria ali, é só o verde que exigia trocar o texto). */
-  .event-marquee{ position:absolute; top:0; left:0; right:0; z-index:220;
-                   padding:6px 0; overflow:hidden; isolation:isolate;
-                   background:#d8d8d6; }
-  .event-marquee.interacted{ background:linear-gradient(to right, #050505, #d8d8d6); }
-  html.evento-hoje .event-marquee.interacted{ background:linear-gradient(to right, #39FF14, #d8d8d6); }
-  .marquee-layer{ display:flex; align-items:center; overflow:hidden; }
+  /* ---------------- Marquee do evento (topo) ---------------- */
+  /* barra do topo (Figma): cinza claro até a cobrona sumir, depois o degradê lima -> rosa. Texto sempre preto. */
+  .event-marquee{ position:fixed; top:0; left:0; right:0; height:var(--bar-t); z-index:640; overflow:hidden; isolation:isolate;
+                   display:flex; align-items:center; background:var(--bar-bg); transition:background 0.6s ease; }
+  html.interacted .event-marquee{ background:linear-gradient(to right, var(--grad-a), var(--grad-b)); }
+  .marquee-layer{ display:flex; align-items:center; overflow:hidden; width:100%; }
   /* animation-play-state:paused até as fontes (Inter/Instrument Serif,
      carregadas via <link> no <head>, font-display:swap) terminarem de
      carregar de verdade — ver "fonts-ready" no JS. Sem isso, a rolagem
      começa medindo a largura com a fonte de fallback do sistema; quando a
      webfont troca no meio da animação, width:max-content reflui e muda a
      largura do segmento em ~20% (medido), o que desloca o ponto onde
-     translateX(-50%) fecha o loop — trava/corta o texto visivelmente.
-     Mais comum no celular por causa de rede mais lenta/variável. */
+     translateX(-50%) fecha o loop — trava/corta o texto visivelmente. */
   .marquee-track{ display:flex; align-items:baseline; width:max-content;
-                   white-space:nowrap; color:#111111; transition:color 0.6s ease;
+                   white-space:nowrap; color:#000;
                    animation:marquee-scroll 180s linear infinite;
                    animation-play-state:paused; }
   html.fonts-ready .marquee-track{ animation-play-state:running; }
-  .event-marquee.interacted .marquee-track{ color:#fff; }
-  html.evento-hoje .event-marquee.interacted .marquee-track{ color:#111111; }
   .marquee-seg{ display:flex; align-items:baseline; }
-  /* mesma tipografia/peso do resto do site pra rótulo em caixa alta (ver
-     .list-title/.about-title): sans 350, letter-spacing -0.025em */
-  .marquee-item{ font-family:var(--sans-display); font-weight:350; text-transform:uppercase;
-                 letter-spacing:-0.025em; font-size:1.75rem; padding:0 0.3em; }
-  .marquee-item.marquee-date{ font-family:var(--serif); font-weight:400; text-transform:none; letter-spacing:0;
-                               font-size:2.2rem; }
-  .marquee-item.marquee-date em{ font-style:italic; margin-left:0.3em; }
+  /* itens de 16px de distância (8px de cada lado): serifado 35px alternando com Inter 28px em caixa alta */
+  .marquee-item{ font-family:var(--sans-display); font-weight:400; text-transform:uppercase; font-size:28px; line-height:normal; padding:0 8px; }
+  .marquee-item.mi-serif{ font-family:var(--serif); text-transform:none; font-size:35px; }
   @keyframes marquee-scroll{ from{ transform:translateX(0); } to{ transform:translateX(-50%); } }
-
   @media (max-width:640px){
-    .marquee-item{ font-size:1.25rem; padding:0 0.25em; }
-    .marquee-item.marquee-date{ font-size:1.55rem; }
+    .marquee-item{ font-size:18px; padding:0 6px; }
+    .marquee-item.mi-serif{ font-size:23px; }
   }
 
-  /* ---------------- Legenda dos pins (aberto/fechado) ----------------
-     mesmo visual "vidro" do .switcher/.about-btn (fundo claro translúcido
-     + blur), pra garantir leitura em cima do mapa claro OU escuro — texto
-     sólido sempre funciona, ao contrário de branco/preto fixo que quebra
-     num dos dois modos. Bolinhas com o mesmo núcleo desfocado dos pins
-     (ver .pin::before), só menores. */
-  .map-legend{ position:absolute; top:66px; left:1rem; z-index:210;
-               display:flex; gap:0.7rem; align-items:center;
-               background:rgba(200,200,200,0.55); backdrop-filter:blur(18px) saturate(180%);
-               -webkit-backdrop-filter:blur(18px) saturate(180%);
-               border:1px solid rgba(255,255,255,0.4); border-radius:999px;
-               padding:0.35rem 0.7rem;
-               font-family:var(--sans-display); font-size:0.72rem; color:#111;
-               box-shadow:0 2px 10px rgba(0,0,0,0.08); }
-  .legend-item{ display:flex; align-items:center; gap:0.32rem; white-space:nowrap; }
-  .legend-dot{ width:10px; height:10px; border-radius:50%; position:relative; flex-shrink:0; }
-  .legend-dot::before{ content:''; position:absolute; inset:1px; border-radius:50%; filter:blur(1px); z-index:-1; }
-  .legend-dot.aberto::before{ background:#39FF14; }
-  .legend-dot.fechado::before{ background:#171717; }
+  /* ---------------- Cartão informativo (Figma 24:405): popup da edição + legenda num cartão só ----------------
+     aberto: título, data, texto e a legenda grande; fechado: só a legendinha. Começa fechado, abre quando a cobrona some, o X fecha, clicar na legendinha abre de novo.
+     Fica dentro do mapa, por baixo da cobrona no primeiro momento. */
+  .info{ position:absolute; left:calc(var(--bar-s) + 19px); top:calc(var(--bar-t) + 19px); z-index:120; box-sizing:border-box;
+         display:flex; align-items:flex-start; gap:16px; padding:8px; border-radius:12px; background:#FFFFFF;
+         box-shadow:0 4px 4px rgba(0,0,0,0.15), 0 1px 1.5px rgba(0,0,0,0.3);
+         color:#000; font-family:var(--sans-display); font-weight:400; max-width:calc(100% - 2 * var(--bar-s) - 38px); cursor:pointer; }
+  .info.open{ padding:24px; cursor:default; animation:info-in 0.35s ease;
+              box-shadow:0 4px 4px rgba(0,0,0,0.15), 0 1px 1.5px rgba(0,0,0,0.3), inset 0 0 34px 0 var(--grad-b); }   /* aberto: brilho rosa por dentro */
+  @keyframes info-in{ from{ opacity:0; transform:translateY(-8px); } to{ opacity:1; transform:none; } }
+  .info-main{ display:flex; flex-direction:column; min-width:0; }
+  .info.open .info-main{ width:406px; max-width:100%; }
+  .info:not(.open) .info-text, .info:not(.open) .info-close{ display:none; }
+  .info-text{ padding-bottom:40px; }
+  .info-body{ font-size:24px; line-height:normal; width:405px; max-width:100%; }
+  .info-body p{ margin:0; }
+  .info-body p.sep{ margin-top:1.21em; }
+  .info-body a{ color:inherit; text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; }
+  .info-close{ flex:none; position:relative; width:15px; height:17px; padding:0; border:none; background:none; cursor:pointer; }
+  .info-close::after{ content:''; position:absolute; inset:-10px; }
+  .info-close img{ position:absolute; left:0; top:-0.1px; width:17.12px; height:17.24px; max-width:none; }
+  /* legenda: pequena quando o cartão está fechado, grande (24px / 16px) quando aberto */
+  .info-legend{ display:flex; align-items:center; gap:17px; font-size:12px; line-height:normal; white-space:nowrap; }
+  .legend-item{ display:flex; align-items:center; gap:4px; }
+  .legend-item img{ display:block; flex:none; transition:width 0.3s ease, height 0.3s ease, opacity 0.3s ease; }
+  .dot-part{ width:12px; height:12px; } .dot-nao{ width:14px; height:14px; }
+  .info.open .info-legend{ gap:23.233px; font-size:16px; padding:0 10.933px; }
+  .info.open .legend-item{ gap:5.467px; }
+  .info.open .legend-item img{ width:24px; height:24px; }
+  .info.open .dot-nao{ opacity:0.24; }   /* no cartão aberto a bolinha "não participante" é o cinza a 24% */
+  @media (max-width:780px){
+    .info{ left:calc(var(--bar-s) + 12px); top:calc(var(--bar-t) + 12px); max-width:calc(100% - 2 * var(--bar-s) - 24px); }
+    .info.open{ padding:18px; gap:12px; max-height:calc(100% - var(--bar-t) - var(--bar-b) - 24px); overflow-y:auto; }
+    .info.open .info-main{ width:auto; flex:1; }
+    .info-text{ padding-bottom:24px; }
+    .info-body{ font-size:17px; width:auto; }
+    .info.open .info-legend{ font-size:13px; gap:8px 14px; padding:0; flex-wrap:wrap; }
+    .info.open .legend-item img{ width:18px; height:18px; }
+  }
+  @media (max-width:640px){ .info:not(.open){ gap:10px; padding:6px 8px; } .info:not(.open) .info-legend{ gap:10px; } }
 
+  /* ---------------- Moldura (Figma): barras esquerda (só o nome), direita (botão Sobre), topo (marquee) e base (Mapa | Lista) ----------------
+     as quatro ficam por cima de tudo (menos drawer e página do artista); topo e base cobrem os cantos das laterais. */
+  .bar-side{ position:fixed; top:0; bottom:0; width:var(--bar-s); z-index:630; display:flex; align-items:center; justify-content:center;
+             background:var(--bar-bg); border:0; padding:0; margin:0; color:#000;
+             font-family:var(--sans-display); font-weight:400; font-size:23.278px; line-height:normal; text-transform:uppercase; }
+  .bar-side span{ writing-mode:vertical-rl; white-space:nowrap; }
+  .bar-left{ left:0; }
+  /* depois da cobrona (Figma 24:370): as laterais ficam entre as barras de cima e de baixo, com brilho rosa por dentro;
+     a esquerda é branca, a da direita (Sobre) é cinza claro */
+  .bar-side{ transition:background 0.6s ease, box-shadow 0.6s ease; }
+  html.interacted .bar-side{ top:var(--bar-t); bottom:var(--bar-b); box-shadow:inset 0 0 34px 0 var(--grad-b); }
+  html.interacted .bar-left{ background:#FFFFFF; }
+  html.interacted .bar-right:hover{ background:#ECECF3; }
+  .bar-left span{ transform:rotate(180deg); }   /* lê de baixo pra cima */
+  .bar-right{ right:0; cursor:pointer; transition:background 0.2s ease; }
+  .bar-right:hover{ background:#E8E8EF; }
+  .bar-bottom{ position:fixed; left:0; right:0; bottom:0; z-index:640; display:flex; height:calc(var(--bar-b) + env(safe-area-inset-bottom));
+               padding-bottom:env(safe-area-inset-bottom); background:var(--bar-bg); transition:background 0.6s ease; }
+  html.interacted .bar-bottom{ background:var(--grad-b); }
+  .bar-bottom button{ flex:1; min-width:0; border:0; border-radius:20px; background:transparent; cursor:pointer; color:#000;
+                      font-family:var(--sans-display); font-weight:400; font-size:24px; text-transform:uppercase;
+                      transition:background 0.4s ease, box-shadow 0.4s ease; }
+  .bar-bottom button.active{ background:var(--bar-bg); }
+  /* depois da cobrona: o ativo vira lima com a borda rosa esfumada (sombra interna), em cima da barra rosa */
+  html.interacted .bar-bottom button.active{ background:var(--grad-a); box-shadow:inset 0 0 20px 11px var(--grad-b); }
+  html.interacted .bar-bottom button:not(.active):hover{ background:rgba(255,255,255,0.16); }
   @media (max-width:640px){
-    .map-legend{ top:52px; gap:0.5rem; padding:0.3rem 0.6rem; font-size:0.64rem; }
-    .legend-item{ gap:0.26rem; }
-    .legend-dot{ width:8px; height:8px; }
+    .bar-side{ font-size:15px; }
+    html.interacted .bar-side{ box-shadow:inset 0 0 18px 0 var(--grad-b); }
+    .bar-bottom button{ font-size:15px; border-radius:14px; }
+    html.interacted .bar-bottom button.active{ box-shadow:inset 0 0 14px 7px var(--grad-b); }
   }
 
-  /* ---------------- View switcher (glass pill toggle) + about button ----------------
-     centralizados na parte inferior da tela */
-  .top-actions{ position:absolute; bottom:calc(1.6rem + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); z-index:500;
-                display:flex; align-items:center; gap:0.5rem; }
-  .switcher{ display:flex; gap:2px; font-family:var(--sans-display); font-weight:400; font-size:0.79rem;
-             background:rgba(200,200,200,0.55); backdrop-filter:blur(18px) saturate(180%);
-             -webkit-backdrop-filter:blur(18px) saturate(180%);
-             border:1px solid rgba(255,255,255,0.4); border-radius:999px; padding:3px;
-             box-shadow:0 3px 12px rgba(0,0,0,0.22); }
-  /* preenchimento ativo com o mesmo blur real usado nos pins (ver .pin::before)
-     em vez de background sólido — ::before fica sempre no DOM (position:relative
-     no botão) mas só aparece (opacity) quando .active; inset:2px + filter:blur
-     dá o núcleo sólido com borda esfumada, igual aos pins. */
-  .switcher button{ background:transparent; border:none; cursor:pointer; color:var(--ink);
-                     padding:0.55rem 0.9rem; min-height:38px; border-radius:999px; position:relative;
-                     transition:color 0.2s ease; }
-  .switcher button::before{ content:''; position:absolute; inset:2px; border-radius:999px;
-                             background:#171717; filter:blur(2px); z-index:-1;
-                             opacity:0; transition:opacity 0.2s ease; }
-  .switcher button.active{ color:#fff; }
-  .switcher button.active::before{ opacity:1; }
-  .switcher button:not(.active):hover{ background:rgba(255,255,255,0.35); }
-
-  /* botão "sobre": separado do toggle mapa/lista, mas segue o mesmo visual
-     da parte não-selecionada dele (vidro, sem fundo preto) */
-  .about-btn{ font-family:var(--sans-display); font-weight:400; font-size:0.79rem; color:var(--ink); cursor:pointer;
-              background:rgba(200,200,200,0.55); backdrop-filter:blur(18px) saturate(180%);
-              -webkit-backdrop-filter:blur(18px) saturate(180%);
-              border:1px solid rgba(255,255,255,0.4); border-radius:999px;
-              padding:0.55rem 0.9rem; min-height:46px;
-              box-shadow:0 2px 10px rgba(0,0,0,0.08);
-              transition:background 0.2s ease; }
-  .about-btn:hover{ background:rgba(255,255,255,0.35); }
+  /* os controles do MapLibre (zoom, minha localização, créditos) ficam livres das barras */
+  .maplibregl-ctrl-bottom-right{ margin-right:var(--bar-s); margin-bottom:calc(var(--bar-b) + env(safe-area-inset-bottom)); }
 
 
   /* pins: 40px invisible tap target, badge circle with initials centered inside */
@@ -233,7 +219,7 @@
      no hover/active. */
   .pin{ width:24px; height:24px; border-radius:50%; position:relative;
         display:flex; align-items:center; justify-content:center;
-        font-family:var(--mono); font-size:0.6rem; font-weight:500; letter-spacing:0.01em;
+        font-family:var(--sans-display); font-size:0.6rem; font-weight:500; letter-spacing:0.01em; font-variant-numeric:tabular-nums;
         transition:transform 0.18s cubic-bezier(.4,0,.2,1), box-shadow 0.18s ease;
         transform:scale(1); }
   .pin::before{ content:''; position:absolute; inset:2px; border-radius:50%;
@@ -244,10 +230,13 @@
      espaço tem pelo menos um artista presente (hoje, se for dia 18 ou 19;
      em qualquer um dos dois dias fora dessa janela — ver isLocationOpenNow,
      JS), preto quando não. */
-  .pin.fechado::before{ background:#171717; }
+  .pin.fechado::before{ background:#636363; }   /* mesmo cinza da bolinha "não participante" da legenda */
   .pin.fechado{ color:#fff; }
-  .pin.aberto::before{ background:#39FF14; }
-  .pin.aberto{ color:#173318; }
+  /* aberto: degradê radial do Figma, invertido — lima (--grad-a) sólido até metade do raio, depois vai pro rosa (--grad-b) na borda;
+     o blur do ::before esfuma a ponta */
+  /* inset:0 (os fechados usam 2px): o núcleo ocupa o pin inteiro pra ele não parecer menor que os pretos */
+  .pin.aberto::before{ inset:0; background:radial-gradient(circle closest-side, var(--grad-a) 0%, var(--grad-a) 50%, var(--grad-b) 100%); }
+  .pin.aberto{ color:#111111; }
 
   /* transit stations (metrô/VLT): blue circular badge with letter — click
      to see the name and type in a popup. Two distinct blue tones (not a
@@ -296,18 +285,38 @@
      voltar com uma transição suave em vez de um corte seco. */
   .list-page{ position:fixed; inset:0; background:var(--paper);
               overflow-y:auto; -webkit-overflow-scrolling:touch; }
-  .list-page .list-close{ position:fixed;
-             top:calc(1.6rem + env(safe-area-inset-top)); right:calc(1.6rem + env(safe-area-inset-right));
-             background:rgba(0,0,0,0.08); color:var(--ink); z-index:2; }
-  .list-page .list-close:hover{ background:rgba(0,0,0,0.16); }
 
   /* padding-bottom generoso pra o último item da lista não ficar embaixo
      do toggle mapa/lista/sobre, que é fixed e fica sobreposto ao final
      do scroll senão */
   .list-body{ width:100%;
-              padding:calc(4.6rem + env(safe-area-inset-top)) 0 calc(9rem + env(safe-area-inset-bottom)); }
+              padding:calc(var(--bar-t) + 1.6rem) var(--bar-s) calc(var(--bar-b) + 2rem + env(safe-area-inset-bottom)); }
   .list-page{ font-family:var(--sans-display); font-weight:380; letter-spacing:-.012em; }
   .row-link, .ig{ text-decoration:none; }
+  /* toggle Artistas | Endereços (Figma 29:455): cartão cinza claro com brilho rosa; o ativo é uma pílula branca. Centralizado na página. */
+  .list-toggle{ display:flex; width:fit-content; align-items:center; gap:4px; padding:4px; margin:calc(var(--pad) * .9) auto 0; border-radius:12px;
+                background:var(--bar-bg); box-shadow:inset 0 0 14px 0 var(--grad-b); }   /* sem sombra de fora: só o brilho rosa por dentro */
+  .list-toggle button{ border:0; background:transparent; padding:10px; border-radius:12px; cursor:pointer; color:#000;
+                       font-family:var(--sans-display); font-weight:400; font-size:12px; line-height:normal; white-space:nowrap; }
+  .list-toggle button.active{ background:#FFFFFF; box-shadow:0 1px 1px rgba(0,0,0,0.3), 0 2px 3px rgba(0,0,0,0.15); }
+  /* lista por endereço: sem foto; o número vai numa bolinha igual à do mapa (um pouco maior), a 24px do nome */
+  .list-end[hidden]{ display:none; }
+  .row-end .row-link{ background:none; border:0; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; gap:24px; }
+  .end-pin{ flex:none; width:32px; height:32px; font-size:0.75rem; isolation:isolate; }
+  .end-addr{ flex:none; font-size:clamp(.8rem, .62rem + .75vw, 1.25rem); white-space:nowrap; color:var(--mid); }
+  .end-addr-m{ display:none; }
+  .end-side{ flex:none; display:flex; align-items:center; justify-content:flex-end; }
+  .row-end.nao .row-text .row-open{ display:none; }              /* desktop: o chip "não participa" fica à direita, no lugar do endereço */
+  .row-end.pending .name{ color:var(--mid); }
+  @media (max-width:640px){
+    .end-side{ display:none; }
+    .row-end.nao .row-text .row-open{ display:flex; }            /* celular: o chip volta pra baixo do nome */
+    .row-end .row-link{ align-items:flex-start; }
+    .end-addr-m{ display:block; white-space:normal; font-size:.85rem; line-height:1.25; flex:none; }
+  }
+  @media (max-width:640px){
+    .list-page .row > .ig{ display:none; }                                  /* celular: só o nome, o @ sobrepunha o nome */
+  }
 
   /* ---------- lista ---------- */
   .big{ margin:0; padding:calc(var(--pad) * .6) var(--pad) 0; font-weight:350; line-height:.8; letter-spacing:-.045em;
@@ -326,6 +335,12 @@
     .row:hover .thumb, .row:focus-within .thumb{ width:calc(var(--thumb-w) * 2.6); height:calc(var(--thumb-h) * 2.6); }
     .row:hover .thumb{ transition-delay:.35s; } /* só ao entrar com o mouse; ao sair, volta na hora */
   }
+  /* nome + situação na edição: lado a lado no desktop, a situação embaixo do nome no celular */
+  .row-text{ flex:1; min-width:0; display:flex; align-items:center; gap:clamp(10px, 1.6vw, 24px); }
+  .row-open{ flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:14px; line-height:normal; }
+  .row-open:empty{ display:none; }
+  .row-open .day-label, .row-open .day-pill{ font-size:1em; }
+  @media (max-width:640px){ .row-text{ flex-direction:column; align-items:flex-start; gap:6px; } .row-open{ font-size:12px; } }
   .name{ font-size:clamp(1.2rem, .7rem + 2.1vw, 3rem); line-height:1.3; letter-spacing:-.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ig{ flex:none; font-size:clamp(.8rem, .62rem + .75vw, 1.25rem); white-space:nowrap; }
   .ig:hover{ text-decoration:underline; text-underline-offset:3px; }
@@ -358,6 +373,8 @@
   }
 
   .drawer-head{ padding:1.6rem 1.6rem 1.1rem; border-bottom:1px solid var(--line); flex-shrink:0; position:relative; }
+  .drawer-addr{ font-family:var(--sans-display); font-size:0.94rem; color:var(--gray); }
+  .drawer-addr:empty{ display:none; }
   .drawer-title{ font-family:var(--sans-display); font-weight:400; font-size:1.57rem; letter-spacing:-0.02em; margin:0 0 0.15rem; line-height:1.2; }
 
   /* botão fechar em círculo — mesmo visual no drawer, no lightbox e no
@@ -395,6 +412,14 @@
   .artist-meta{ font-family:var(--sans-display); font-size:0.83rem; line-height:1.4; color:var(--gray); margin-bottom:0.3rem; display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; min-width:0; overflow-wrap:break-word; }
   .artist-meta a{ color:var(--ink); text-decoration:underline; text-underline-offset:2px; }
   .artist-meta a:hover{ opacity:0.6; }
+  /* indicadores de data (Figma 22:336 aberto / 22:337 fechado / 22:339 não participante): 12px, padding 6px 8px, raio 12px, brilho rosa por dentro */
+  .day-badges{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:0.6rem; }
+  .day-label{ font-family:var(--sans-display); font-size:12px; line-height:normal; color:#000; }
+  .day-pill{ display:inline-flex; align-items:center; justify-content:center; padding:0.5em 0.667em; border-radius:1em;
+             font-family:var(--sans-display); font-weight:400; font-size:12px; line-height:normal; white-space:nowrap;
+             box-shadow:inset 0 0 1.5em 0 var(--grad-b); }   /* em: a 12px dá 6px 8px / raio 12 / brilho 18, como no Figma, e escala com a fonte */
+  .day-pill.aberto{ background:var(--grad-a); color:#000; }
+  .day-pill.fechado{ background:var(--bar-bg); color:var(--grad-b); }   /* Não participa da edição: fundo V27 cinza claro (#F2F2F7), texto rosa */
   .photo-note{ font-family:var(--sans-display); font-size:0.75rem; color:var(--gray); font-style:italic; margin-top:0.9rem; grid-column:1 / -1; }
 
   .map-error{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -426,10 +451,15 @@
   .a-close::before, .a-close::after{ content:''; position:absolute; width:38%; height:1.5px; background:var(--ink); border-radius:2px; }
   .a-close::before{ transform:rotate(45deg); } .a-close::after{ transform:rotate(-45deg); }
   .a-close:hover{ transform:scale(1.12); background:rgba(255,255,255,.45); }
+  /* "Aberto:" + chips na página do artista: mesmo tamanho do corpo de texto, chips crescem junto (medidas em em) */
+  .a-open{ display:flex; flex-wrap:wrap; align-items:center; gap:.4em; margin:0 0 .9em; font-size:var(--body); line-height:1.25; }
+  .a-open:empty{ display:none; }
+  .a-open .day-label, .a-open .day-pill{ font-size:1em; }
   .a-meta{ padding:calc(var(--pad) * .5) var(--pad) calc(var(--pad) * 4); }
   .a-meta > *{ opacity:0; transform:translateY(18px); }
   .artist.revealed .a-meta > *{ opacity:1; transform:none; transition:opacity .8s var(--ease), transform .8s var(--ease); }
-  .artist.revealed .a-meta > :nth-child(2){ transition-delay:.12s; }
+  .artist.revealed .a-meta > :nth-child(2){ transition-delay:.08s; }
+  .artist.revealed .a-meta > :nth-child(3){ transition-delay:.16s; }
   .a-igs{ display:flex; flex-wrap:wrap; gap:0 .5em; margin-top:.3em; font-size:var(--body); }
   .a-igs .lbl{ margin-right:.1em; }
   .a-igs .ig{ font-size:inherit; }
@@ -452,74 +482,57 @@
      pra cima (0) quando abre e de volta pra baixo quando fecha. Isso dá
      a transição suave entre lista ↔ sobre sem precisar trocar de display
      (o .hero ainda cuida de cobrir tudo quando o modo é "map"). */
-  .about-page{ position:fixed; inset:0; z-index:2; background:#0a0a0a;
-               overflow-y:auto; -webkit-overflow-scrolling:touch;
-               transform:translateY(100%);
-               transition:transform 0.5s cubic-bezier(.16,1,.3,1); }
-  .about-page.active{ transform:translateY(0); }
-  .about-page .about-close{ position:fixed;
-             top:calc(1.6rem + env(safe-area-inset-top)); right:calc(1.6rem + env(safe-area-inset-right));
-             background:rgba(255,255,255,0.12); color:#fff; z-index:2; }
-  .about-page .about-close:hover{ background:rgba(255,255,255,0.22); }
+  /* a página fica entre as barras e entra deslizando da esquerda pra direita (nasce por baixo da barra esquerda) */
+  .about-page{ position:fixed; left:var(--bar-s); right:var(--bar-s); top:var(--bar-t); bottom:var(--bar-b); z-index:2; background:#0a0a0a;
+               overflow:hidden;
+               transform:translateX(-100%);
+               transition:transform 0.55s cubic-bezier(.16,1,.3,1); }
+  .about-page.active{ transform:translateX(0); }
+  /* o X fica numa faixa transparente por cima do texto (o texto rola por baixo, sem corte seco); a coluna do texto tem folga
+     à direita do tamanho do X, então ele nunca cai em cima das letras */
+  .about-top{ position:absolute; top:0; right:0; z-index:2; display:flex; justify-content:flex-end; align-items:center; height:3.4rem; padding:0 1.4rem;
+              background:transparent; pointer-events:none; }
+  .about-close{ pointer-events:auto; position:relative; width:15px; height:17px; padding:0; border:none; background:none; cursor:pointer; }
+  .about-close::after{ content:''; position:absolute; inset:-12px; }
+  .about-close img{ position:absolute; left:0; top:-0.1px; width:17.12px; height:17.24px; max-width:none; }
+  .about-scroll{ position:absolute; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
 
-  .about-body{ width:100%;
-               padding:calc(4.6rem + env(safe-area-inset-top)) 0 0; }
-
-  .about-head{ margin:0 var(--pad) 2rem; }
-  .about-title{ font-family:var(--sans-display); font-weight:350; text-transform:uppercase; letter-spacing:-0.025em;
-                color:#fff; font-size:2rem; margin:0; }
+  .about-body{ width:100%; padding:3.4rem 0 0; }
 
   /* texto na mesma diagramação do texto de abertura do catálogo: corpo grande fluido, entrelinha curta, margem lateral --pad */
-  .about-main{ max-width:1180px; padding:0 var(--pad); }
+  .about-main{ max-width:1180px; padding:0 calc(var(--pad) + 2.6rem) 0 var(--pad); }
   .about-main p{ font-family:var(--sans-display); font-weight:380; letter-spacing:-.012em; font-size:var(--body); line-height:1.22;
-                 color:#cfcfcf; margin:0 0 1em; }
+                 color:#FFFFFF; margin:0 0 1em; }
   .about-main p:last-child{ margin-bottom:0; }
 
   /* rodapé em 4 colunas, igual ao do catálogo */
   .about-foot{ display:grid; grid-template-columns:repeat(4, 1fr); gap:var(--pad);
                padding:calc(var(--pad) * 4) var(--pad) calc(6.5rem + env(safe-area-inset-bottom)); /* folga pro toggle fixo não cobrir o fim */
-               font-family:var(--sans-display); font-size:clamp(.72rem, .6rem + .35vw, .95rem); line-height:1.28; color:#cfcfcf; }
+               font-family:var(--sans-display); font-size:clamp(.72rem, .6rem + .35vw, .95rem); line-height:1.28; color:#FFFFFF; }
   .about-foot p{ margin:0 0 .9em; }
   .about-foot a{ color:#fff; text-decoration:underline; text-underline-offset:2px; }
   .about-foot .wide{ grid-column:span 2; }
   @media (max-width:760px){ .about-foot{ grid-template-columns:repeat(2, 1fr); } }
 </style>
 
-<script>
-// ---------------- Dia do evento (Rio) ----------------
-// Roda cedo (aqui no <head>, antes do body pintar). Modo noturno do mapa
-// foi removido — fica sempre no claro, não importa a hora. Só resta
-// decidir o dia do evento de verdade (18 ou 19/09/2026, não só "dia 18 do
-// mês atual, seja lá qual for"), usado pro pin verde/preto (ver
-// isLocationOpenNow, JS principal), a cor da cobrona (ver
-// heroStrokeLegsInRange) e o fundo do marquee no estado inicial (ver
-// .evento-hoje .event-marquee).
-(function(){
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo', year:'numeric', month:'2-digit', day:'2-digit'
-  }).formatToParts(new Date());
-  const get = t => (parts.find(p => p.type === t) || {}).value;
-  const isEventDay = get('year') === '2026' && get('month') === '09' && (get('day') === '18' || get('day') === '19');
-  window.RIO_NOW = { day: get('day'), isEventDay };
-  document.documentElement.classList.toggle('evento-hoje', isEventDay);
-})();
-</script>
-
 </head>
 <body>
 
 <div class="list-page" id="list-page">
-  <button class="list-close icon-close" id="list-close" aria-label="Fechar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
   <div class="list-body">
     <h2 class="big" id="big"><span>Artistas</span></h2>
+    <div class="list-toggle" role="group" aria-label="Lista por artista ou por endereço">
+      <button id="lt-artistas" class="active" aria-pressed="true">Artistas</button>
+      <button id="lt-enderecos" aria-pressed="false">Endereços</button>
+    </div>
     <ul class="list" id="list"></ul>
+    <ul class="list list-end" id="list-end" hidden></ul>
   </div>
 </div>
 
 <div class="about-page" id="about-page">
-  <button class="about-close icon-close" id="about-close" aria-label="Fechar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
-  <div class="about-body">
-    <div class="about-head"><h2 class="about-title">Circuito de Ateliês do Centro</h2></div>
+  <div class="about-top"><button class="about-close" id="about-close" aria-label="Fechar"><img src="assets/sobre-fechar.svg" alt=""></button></div>
+  <div class="about-scroll"><div class="about-body">
     <div class="about-main">
       <p>O CIRCUITO DE ATELIÊS DO CENTRO nasce da articulação de uma rede de artistas que compartilham o desejo de fortalecer a cena artística contemporânea do Centro do Rio de Janeiro e ampliar as possibilidades de encontro entre arte, cidade e público. Em uma região historicamente marcada pela diversidade cultural e pela efervescência de sua produção artística, o projeto volta o olhar para os lugares onde a arte acontece antes de chegar às exposições: os ateliês, como espaços de pesquisa, experimentação e criação, onde obras, ideias e processos ganham forma.</p>
       <p>Mais do que apresentar trabalhos, o Circuito propõe abrir as portas dos ateliês e aproximar o público do fazer artístico, possibilitando o contato direto com artistas, suas pesquisas e os contextos em que suas práticas se desenvolvem. A iniciativa valoriza, assim, a dimensão experimental da arte e revela os caminhos que antecedem a obra finalizada.</p>
@@ -531,35 +544,42 @@
       <div><p>Identidade visual e site:<br>Eduardo Mattos<br><a href="https://instagram.com/macula.cc" target="_blank" rel="noopener">@macula.cc</a></p></div>
       <div><p>Colaborações:<br>Nuno Quinhões · <a href="https://instagram.com/nunoquinhoes" target="_blank" rel="noopener">@nunoquinhoes</a><br>Alessandra Sposetti · <a href="https://instagram.com/alessandrasposetti" target="_blank" rel="noopener">@alessandrasposetti</a><br>Adriana Macedo · <a href="https://instagram.com/adrianamacedo_artist" target="_blank" rel="noopener">@adrianamacedo_artist</a></p></div>
       <div><p>Apoio institucional:<br>Secretaria da Cultura e Economia Criativa<br>Casa Proeza</p></div>
-      <div class="wide"><p>Mapa:<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> contributors, tiles por <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, biblioteca <a href="https://maplibre.org" target="_blank" rel="noopener">MapLibre GL JS</a>.</p></div>
+      <div class="wide"><p>Mapa:<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> contributors, tiles por <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> (© <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a>), biblioteca <a href="https://maplibre.org" target="_blank" rel="noopener">MapLibre GL JS</a>.</p></div>
     </footer>
-  </div>
+  </div></div>
 </div>
 
 <div class="hero">
   <div id="map"></div>
+
+  <div class="info" id="info" role="region" aria-label="Edição II: Presente de Natal" aria-expanded="false">
+    <div class="info-main">
+      <div class="info-text">
+        <div class="info-body">
+          <p>Nessa edição cerca de 20 artistas do Circuito de Ateliês do Centro, abrem suas portas para uma venda especial de Natal. Confira aqui os artistas participantes e endereços.</p>
+          <p class="sep">Programação e horários em <a href="https://instagram.com/circuito.de.atelies.do.centro" target="_blank" rel="noopener">@circuito.de.atelies.do.centro</a></p>
+        </div>
+      </div>
+      <div class="info-legend">
+        <span class="legend-item"><img class="dot-part" src="assets/legenda-participante.svg" alt="">Ateliê Participante</span>
+        <span class="legend-item"><img class="dot-nao" src="assets/legenda-nao-participante.svg" alt="">Não Participante</span>
+      </div>
+    </div>
+    <button class="info-close" id="info-close" aria-label="Fechar"><img src="assets/popup-fechar-rosa.svg" alt=""></button>
+  </div>
+
   <canvas class="hero-snake-canvas" id="hero-snake-canvas"></canvas>
-  <div class="map-dim" id="map-dim"></div>
-
-  <div class="event-marquee" aria-hidden="true">
-    <div class="marquee-layer"><div class="marquee-track" id="marquee-track"></div></div>
-  </div>
-
-  <div class="map-legend">
-    <span class="legend-item"><span class="legend-dot aberto"></span>Ateliê aberto</span>
-    <span class="legend-item"><span class="legend-dot fechado"></span>Ateliê fechado</span>
-  </div>
-
 </div>
 
-<div class="top-actions">
-  <div class="switcher">
-    <button id="switch-map" class="active">Mapa</button>
-    <button id="switch-list">Lista</button>
-  </div>
-  <button class="about-btn" id="about-btn">Sobre</button>
+<!-- moldura do Figma: por cima de tudo (menos drawer e página do artista) -->
+<div class="event-marquee" aria-hidden="true">
+  <div class="marquee-layer"><div class="marquee-track" id="marquee-track"></div></div>
 </div>
-
+<div class="bar-side bar-left" aria-hidden="true"><span>Circuito de Ateliês do Centro</span></div>
+<button class="bar-side bar-right" id="about-btn" aria-label="Sobre"><span>Sobre</span></button>
+<div class="bar-bottom" role="group" aria-label="Mapa ou lista de artistas">
+  <button id="switch-map" class="active">Mapa</button>
+  <button id="switch-list">Lista</button>
 </div>
 
 <div class="overlay" id="overlay"></div>
@@ -567,6 +587,7 @@
   <div class="drawer-head">
     <button class="drawer-close icon-close" id="drawer-close" aria-label="Fechar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
     <div class="drawer-title" id="drawer-local">—</div>
+    <div class="drawer-addr" id="drawer-endereco"></div>
   </div>
   <div class="drawer-list" id="drawer-list"></div>
 </div>
@@ -584,6 +605,7 @@
     <div class="a-gap" id="aGap"></div>
   </div>
   <div class="a-meta">
+    <div class="a-open" id="aOpen"></div>
     <div class="a-bio" id="aBio"></div>
     <div class="a-igs" id="aIgs"></div>
   </div>
@@ -663,14 +685,18 @@ function imgTry(job){
 function setupMarquee(){
   const track = document.getElementById('marquee-track');
   if (!track) return;
-  const numAddresses = LOCATIONS.length;
-  const numArtists = LOCATIONS.reduce((sum, l) => sum + l.artistas.length, 0);
-  const countsHTML = numAddresses > 0
-    ? `<span class="marquee-item marquee-date">${numAddresses} Endereços - ${numArtists} Artistas</span>`
-    : '';
+  // só contam os participantes (marcados em alguma coluna "Presente dia ..."): um espaço com vários artistas
+  // conta uma vez como ateliê e cada artista conta individualmente
+  const numAddresses = LOCATIONS.filter(l => l.artistas.some(a => a.presente)).length;
+  const numArtists = LOCATIONS.reduce((sum, l) => sum + l.artistas.filter(a => a.presente).length, 0);
+  const loaded = LOCATIONS.length > 0;
+  const ateliesHTML = loaded ? `<span class="marquee-item">${numAddresses} Ateliês abertos</span>` : '';
+  const artistsHTML = loaded ? `<span class="marquee-item">${numArtists} Artistas participantes</span>` : '';
   const groupHTML = `
-    <span class="marquee-item">Circuito de Ateliês do Centro</span>
-    ${countsHTML}
+    <span class="marquee-item mi-serif">Edição II: Presente de Natal</span>
+    ${ateliesHTML}
+    <span class="marquee-item mi-serif">11 &amp; 12 de Dezembro</span>
+    ${artistsHTML}
   `;
   const segHTML = groupHTML.repeat(6);
   const seg1 = document.createElement('div');
@@ -870,8 +896,11 @@ async function loadLocationsFromSheet(){
     const obs = get(row, 'Sala') || get(row, 'Observações');
     const latRaw = get(row, 'Latitude');
     const lngRaw = get(row, 'Longitude');
-    const d18Raw = get(row, 'Presente dia 18/09 (X)');
-    const d19Raw = get(row, 'Presente dia 19/09 (X)');
+    // colunas de presença: qualquer cabeçalho que comece com "Presente dia" (as datas mudam a cada edição);
+    // marcou em qualquer uma delas = participa
+    const dias = headers.filter(h => /^presente dia/i.test(h))
+      .map(h => ({ label: (h.match(/\d{1,2}\/\d{1,2}/) || [h])[0], on: get(row, h).trim() !== '' }));
+    const presente = dias.some(d => d.on);
 
     const key = endereco;
     if (!locMap[key]){
@@ -889,8 +918,7 @@ async function loadLocationsFromSheet(){
     usedSlugs.add(slug);
     locMap[key].artistas.push({
       nome, instagram, obs, foto, bio,
-      dia18: d18Raw.trim() !== '',
-      dia19: d19Raw.trim() !== '',
+      presente, dias,
       // usados pela lista e pela página do artista
       name: nome, slug, handles: parseHandles(get(row, 'Instagram')), photoRaw: get(row, 'Foto do trabalho (URL)'),
       sala: obs, thumbSrc: null, loc: locMap[key]
@@ -924,18 +952,14 @@ function pinLabel(loc){
   return n ? String(n).padStart(2, '0') : '?';
 }
 
-// pin verde quando o espaço tem pelo menos um artista presente no dia de
-// hoje, só durante os dias do evento (18-19/09, horário do Rio). Fora
-// dessa janela — como agora, com o evento já encerrado — fica sempre
-// preto (não mostra mais "aberto em qualquer um dos dois dias", que só
-// fazia sentido como fallback de teste ANTES do evento acontecer).
+// espaço participante (pin com degradê) = tem pelo menos um artista marcado em qualquer coluna "Presente dia ..." da planilha.
+// Acende assim que a marcação entra na planilha, sem depender do dia do evento.
+// pra ver o visual do pin aberto fora dos dias do evento: abrir a página com ?aberto=1,5 trata esses números de pin como abertos
+// (sem o parâmetro, vale só a regra real abaixo)
+const SIMULA_ABERTO = (new URLSearchParams(location.search).get('aberto') || '').split(',').map(Number).filter(Boolean);
 function isLocationOpenNow(loc){
-  const now = window.RIO_NOW;
-  if (now && now.isEventDay){
-    if (now.day === '18') return loc.artistas.some(a => a.dia18);
-    if (now.day === '19') return loc.artistas.some(a => a.dia19);
-  }
-  return false;
+  if (SIMULA_ABERTO.includes(locationNumberMap[loc.id])) return true;
+  return loc.artistas.some(a => a.presente);
 }
 
 // ---------------- map (isolated in try/catch so a load failure doesn't break the rest) ----------------
@@ -1029,6 +1053,7 @@ function syncAllMarkers(){
             local: loc.local || ''
           });
         }
+        setInfoOpen(false);   // clicou num ponto: o cartão informativo vira só a legendinha
         focusMapOnLocation(loc); openDrawer(loc.id);
       });
       const marker = new maplibregl.Marker({ element: el, anchor:'center' }).setLngLat(pos).addTo(map);
@@ -1074,11 +1099,37 @@ function addStationMarkers(){
 // vetorial (cada feição chega com seu próprio tipo/nome, ao contrário do
 // tile raster, que a gente só via como pixels prontos e tinha que filtrar
 // por aproximação). Fixo — modo noturno foi removido, sempre claro.
+// nova edição: paleta cinza do mapa do site atual, mas com o nível de detalhe simplificado — só avenidas e ruas principais,
+// ruas PREENCHIDAS (casing na mesma cor do miolo, então o "contorno" só engorda a faixa) e nada dentro dos quarteirões.
+// A versão com contorno rosa está guardada em ~/Dropbox/Circuito/mapa-estilo-stroke.md
 const MONO_COLORS = {
-  background: '#CACACC', water: '#D4D4D6', landuse: '#CACACC', building: '#CACACC',
-  buildingOutline: '#CACACC', road: '#D9D9DB', roadCasing: '#D9D9DB',
-  boundary: '#B2B2B3', text: '#222222', textHalo: '#D9D9DB'
+  background: '#F5F5F6', water: '#E6E6E8', landuse: '#F5F5F6', building: '#F5F5F6',
+  buildingOutline: '#F5F5F6', road: '#FFFFFF', roadCasing: '#FFFFFF',
+  boundary: '#B2B2B3', text: '#222222', textHalo: '#FFFFFF'
 };
+// espessura das ruas (px) por zoom: miolo + faixa extra (STROKE) de cada lado, mesma cor — a faixa total é miolo + 2×STROKE.
+// Só avenidas e ruas principais, em TODOS os zooms: ruas menores nunca entram, pra o mapa não ganhar "sujeira" ao aproximar.
+const STROKE_Z = [[10,1.6],[12,1.8],[13,2.2],[14,2.4],[15,2.8],[16,3.2],[17,3.6],[18,4],[20,4.5]];
+const FILL_Z = {
+  major:     [[10,1],[12,2],[13,3],[14,5],[15,8],[16,14],[17,24],[18,38],[20,70]],
+  secondary: [[10,0],[11,1],[12,1.5],[13,2.5],[14,4],[15,7],[16,12],[17,20],[18,32],[20,60]]
+};
+const lerpZ = (tab, z) => {
+  if (z <= tab[0][0]) return tab[0][1];
+  for (let i = 1; i < tab.length; i++) if (z <= tab[i][0]){ const [z0,v0] = tab[i-1], [z1,v1] = tab[i]; return v0 + (v1 - v0) * (z - z0) / (z1 - z0); }
+  return tab[tab.length-1][1];
+};
+function roadWidthExpr(cls, casing){
+  const stops = FILL_Z[cls].flatMap(([z, w]) => [z, casing && w > 0 ? +(w + 2 * lerpZ(STROKE_Z, z)).toFixed(2) : w]);
+  return ['interpolate', ['linear'], ['zoom'], ...stops];
+}
+// só quarteirões: o que fica dentro deles (vielas, calçadas, trilhos, rampas) some
+function roadClass(id){
+  if (/service|track|path|rail|hatching|link/.test(id)) return null;
+  if (/motorway|trunk|primary/.test(id)) return 'major';
+  if (/secondary|tertiary/.test(id)) return 'secondary';
+  return null;                       // ruas menores ("minor"/"street")
+}
 function applyMonochromeStyle(){
   const layers = map.getStyle().layers || [];
   let buildingSource = null, buildingSourceLayer = null;
@@ -1107,6 +1158,9 @@ function applyMonochromeStyle(){
         // recolorir com fill-color, então em vez de deixar o hachurado
         // sempre branco/cinza aparecendo por cima de qualquer paleta, some
         // com a camada inteira
+        // prédios: somem. Eles vêm DEPOIS das ruas na pilha do estilo, então o preenchimento/contorno branco
+        // desenhava por cima da borda rosa das ruas e abria "falhas" no traço.
+        if (isBuilding){ map.setLayoutProperty(layer.id, 'visibility', 'none'); return; }
         if (map.getPaintProperty(layer.id, 'fill-pattern')){
           map.setLayoutProperty(layer.id, 'visibility', 'none');
           return;
@@ -1124,8 +1178,15 @@ function applyMonochromeStyle(){
       } else if (layer.type === 'line'){
         let color = MONO_COLORS.landuse; // linhas genéricas (contorno de parque etc.)
         if (isWater) color = MONO_COLORS.water;
-        else if (isBoundary) color = MONO_COLORS.boundary;
-        else if (isRoad) color = isCasing ? MONO_COLORS.roadCasing : MONO_COLORS.road;
+        else if (isBoundary){ map.setLayoutProperty(layer.id, 'visibility', 'none'); return; }
+        else if (isRoad){
+          const cls = roadClass(id);
+          if (!cls){ map.setLayoutProperty(layer.id, 'visibility', 'none'); return; }
+          color = isCasing ? MONO_COLORS.roadCasing : MONO_COLORS.road;
+          map.setPaintProperty(layer.id, 'line-width', roadWidthExpr(cls, isCasing));
+          map.setPaintProperty(layer.id, 'line-opacity', 1);
+        }
+        else { map.setLayoutProperty(layer.id, 'visibility', 'none'); return; }   // contornos de parque, rios etc.
         map.setPaintProperty(layer.id, 'line-color', color);
       } else if (layer.type === 'symbol'){
         // poi_r1/r7/r20 = POI genérico por ranking (loja, restaurante etc.)
@@ -1148,21 +1209,6 @@ function applyMonochromeStyle(){
       }
     } catch(e){ /* propriedade pode não existir nessa camada específica — ignora */ }
   });
-  // o estilo "liberty" não vem com um contorno de prédio separado — cria
-  // uma camada de linha nova em cima da mesma fonte/source-layer da
-  // camada de preenchimento (que ficou branca/invisível logo acima).
-  // Insere ANTES da primeira camada de texto/símbolo — sem isso o
-  // addLayer joga a linha pro topo absoluto da pilha e ela passa por
-  // cima de nomes de rua/bairro em alguns zooms, apagando um pouco o texto.
-  if (buildingSource && !map.getLayer('building_outline_xerox')){
-    map.addLayer({
-      id: 'building_outline_xerox',
-      type: 'line',
-      source: buildingSource,
-      'source-layer': buildingSourceLayer,
-      paint: { 'line-color': MONO_COLORS.buildingOutline, 'line-width': 1 }
-    }, firstSymbolId || undefined);
-  }
 }
 
 // enquadramento inicial do mapa: calcula a partir dos pontos reais, com
@@ -1371,11 +1417,10 @@ function heroSnakeAdvanceLegs(dt){
   return { dist, finished };
 }
 
-// traço grosso com gradiente escuro->cinza claro por PERNA (não pelo
+// traço grosso com gradiente lima->rosa por PERNA (não pelo
 // caminho inteiro), pra cada trecho ter sua própria transição — mesmo princípio do
-// gradiente preto->branco do gerador-marca.html, cores diferentes. Ponta
-// clara (#d8d8d6) é a MESMA cor onde o degradê do header (.event-marquee)
-// termina, pra combinar as duas pontas claras do site.
+// gradiente preto->branco do gerador-marca.html, cores diferentes. As duas
+// pontas são as mesmas do degradê do header (.event-marquee).
 function heroStrokeLegsInRange(dStart, dEnd){
   const ctx = heroSnakeCtx;
   let offset = 0;
@@ -1389,11 +1434,9 @@ function heroStrokeLegsInRange(dStart, dEnd){
       if (sub.length >= 2){
         const a = leg[0], b = leg[leg.length-1];
         const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-        // nos dias do evento, a ponta escura vira verde-limão (mesmo tom
-        // dos pins/legenda) — só isso muda; a ponta clara e o marquee
-        // continuam exatamente como sempre, sem cor nenhuma
-        grad.addColorStop(0, window.RIO_NOW.isEventDay ? '#39FF14' : '#0a0a0a');
-        grad.addColorStop(1, '#d8d8d6');
+        // degradê da nova edição (Figma): lima -> rosa, o mesmo do fundo do marquee (--grad-a / --grad-b)
+        grad.addColorStop(0, '#CBFF0E');
+        grad.addColorStop(1, '#FE5F8C');
         ctx.lineWidth = heroSnakeWidth;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -1471,7 +1514,7 @@ function initMap(){
     // adicionados (o último addControl fica visualmente no topo) — pra
     // ficar Locate / Zoom (+/-) / Info (créditos) de cima pra baixo, a
     // ordem de adição precisa ser o inverso disso
-    map.addControl(new maplibregl.AttributionControl({ compact:true }), 'bottom-right');
+    // (o crédito do mapa não aparece mais no mapa: fica na página "Sobre")
     map.addControl(new maplibregl.NavigationControl({ showCompass:false }), 'bottom-right');
 
     // botão "minha localização" — controle customizado (onAdd devolve um
@@ -1724,7 +1767,10 @@ function openDrawer(locId){
   const loc = LOCATIONS.find(l => l.id === locId);
   if (!loc) return;
 
-  document.getElementById('drawer-local').textContent = loc.local || loc.endereco;
+  // o endereço só aparece nos espaços com participantes; os outros ficam sem endereço por enquanto
+  const temParticipantes = loc.artistas.some(a => a.presente);
+  document.getElementById('drawer-local').textContent = loc.local || (temParticipantes ? loc.endereco : 'Ateliê');
+  document.getElementById('drawer-endereco').textContent = temParticipantes && loc.local ? loc.endereco : '';
 
   const list = document.getElementById('drawer-list');
   list.innerHTML = '';
@@ -1772,6 +1818,13 @@ function openDrawer(locId){
     body.appendChild(name);
     body.appendChild(meta);
 
+    if (art.dias && art.dias.length){
+      const badges = document.createElement('div');
+      badges.className = 'day-badges';
+      fillOpenInfo(art, badges);
+      body.appendChild(badges);
+    }
+
     card.appendChild(photo);
     card.appendChild(body);
 
@@ -1791,6 +1844,17 @@ function openDrawer(locId){
   overlay.classList.add('open');
   drawer.classList.add('open');
 }
+// "Aberto:" + um chip lima só pras datas em que o artista abre (os dias sem marcação não aparecem).
+// Sem nenhum dia marcado na planilha: um só chip "Não participa da edição". Usado no drawer e na página do artista.
+function fillOpenInfo(art, container){
+  container.textContent = '';
+  if (!art.dias || !art.dias.length) return;
+  const pill = (cls, text) => { const b = document.createElement('span'); b.className = 'day-pill ' + cls; b.textContent = text; container.appendChild(b); };
+  if (art.presente){
+    const lbl = document.createElement('span'); lbl.className = 'day-label'; lbl.textContent = 'Aberto:'; container.appendChild(lbl);
+    art.dias.filter(d => d.on).forEach(d => pill('aberto', d.label));
+  } else pill('fechado', 'Não participa da edição');
+}
 function closeDrawer(){
   overlay.classList.remove('open');
   drawer.classList.remove('open');
@@ -1808,7 +1872,7 @@ function fitBig(){
   bigEl.style.fontSize = '100px';
   const w = s.getBoundingClientRect().width;
   if (!w) return; // lista escondida (modo mapa): mede de novo ao abrir
-  bigEl.style.fontSize = (100 * (document.documentElement.clientWidth - pad * 2) / w) + 'px';
+  bigEl.style.fontSize = (100 * (bigEl.clientWidth - pad * 2) / w) + 'px';   // largura do próprio bloco (entre as barras)
 }
 function prefetchMid(a, row){
   const url = midURL(a); if (!url || a.midLoaded) return;
@@ -1820,6 +1884,53 @@ function prefetchMid(a, row){
   });
 }
 function igHTML(h){ return `<a class="ig" href="https://instagram.com/${h}" target="_blank" rel="noopener">@${h}</a>`; }
+// ---------- lista por endereço (a de antes, no layout novo): número do pin, espaço, endereço e situação na edição ----------
+const listEndEl = $('#list-end');
+function goToLocation(loc){
+  applyMode('map');
+  setTimeout(() => focusMapOnLocation(loc), 50);
+  openDrawer(loc.id);
+}
+function renderEnderecos(){
+  listEndEl.textContent = '';
+  const sorted = LOCATIONS.slice().sort((a, b) => (a.local || a.endereco).localeCompare(b.local || b.endereco, 'pt-BR', { sensitivity:'base' }));
+  const frag = document.createDocumentFragment();
+  sorted.forEach(loc => {
+    const part = loc.artistas.some(a => a.presente);
+    const title = loc.local || (part ? loc.endereco : 'Ateliê');            // mesma regra do drawer: o endereço só aparece nos espaços com participantes
+    const addr = part && loc.local ? loc.endereco : '';
+    const li = document.createElement('li'); li.className = 'row row-end in' + (loc.lat == null ? ' pending' : '') + (part ? '' : ' nao');
+    li.innerHTML = '<button class="row-link" type="button"><span class="pin end-pin"></span><span class="row-text"><span class="name"></span><span class="end-addr end-addr-m"></span><span class="row-open"></span></span></button>'
+                 + '<span class="end-side"><span class="end-addr end-addr-d"></span><span class="row-open end-chip"></span></span>';
+    const bullet = li.querySelector('.end-pin');
+    bullet.classList.add(part ? 'aberto' : 'fechado'); bullet.textContent = pinLabel(loc);   // mesma cor do pin do mapa
+    li.querySelector('.name').textContent = title;
+    li.querySelectorAll('.end-addr').forEach(e => { e.textContent = addr; if (!addr) e.style.display = 'none'; });
+    // situação do espaço: "Aberto:" + as datas em que algum artista abre, ou "Não participa da edição"
+    const ref = loc.artistas.find(a => a.dias && a.dias.length);
+    const dias = ref ? ref.dias.map((d, i) => ({ label: d.label, on: loc.artistas.some(a => a.dias && a.dias[i] && a.dias[i].on) })) : [];
+    const info = { dias, presente: part };
+    fillOpenInfo(info, li.querySelector('.row-text .row-open'));
+    if (!part) fillOpenInfo(info, li.querySelector('.end-chip'));   // à direita no desktop
+    li.querySelector('.row-link').addEventListener('click', () => goToLocation(loc));
+    frag.appendChild(li);
+  });
+  listEndEl.appendChild(frag);
+}
+// toggle Artistas | Endereços
+const ltArt = $('#lt-artistas'), ltEnd = $('#lt-enderecos');
+function setListKind(kind){
+  const end = kind === 'enderecos';
+  listEl.hidden = end; listEndEl.hidden = !end;
+  ltArt.classList.toggle('active', !end); ltEnd.classList.toggle('active', end);
+  ltArt.setAttribute('aria-pressed', String(!end)); ltEnd.setAttribute('aria-pressed', String(end));
+  bigEl.firstElementChild.textContent = end ? 'Endereços' : 'Artistas';
+  fitBig();
+  listPageEl.scrollTop = 0;
+}
+ltArt.addEventListener('click', () => setListKind('artistas'));
+ltEnd.addEventListener('click', () => setListKind('enderecos'));
+
 function renderList(){
   const hydrate = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
@@ -1840,8 +1951,10 @@ function renderList(){
   const frag = document.createDocumentFragment();
   ARTISTS.forEach(a => {
     const li = document.createElement('li'); li.className = 'row'; li._a = a;
-    li.innerHTML = `<a class="row-link" href="#/${a.slug}"><span class="thumb"><i></i></span><span class="name"></span></a>`;
+    li.innerHTML = `<a class="row-link" href="#/${a.slug}"><span class="thumb"><i></i></span><span class="row-text"><span class="name"></span><span class="row-open"></span></span></a>`;
     li.querySelector('.name').textContent = a.name;
+    fillOpenInfo(a, li.querySelector('.row-open'));   // "Aberto: [datas]" ou "Não participa da edição"
+
     if (a.handles.length) li.insertAdjacentHTML('beforeend', a.handles.map(igHTML).join(' '));
     li.addEventListener('mouseenter', () => prefetchMid(a, li));
     li.querySelector('.row-link').addEventListener('pointerdown', () => prefetchMid(a, li), { passive:true });
@@ -1859,7 +1972,7 @@ function renderList(){
 }
 
 // ---------------- página do artista + transição (a miniatura vira o hero) ----------------
-const artistEl = $('#artist'), aTop = $('#aTop'), aHero = $('#aHero'), aPhoto = $('#aPhoto'), aName = $('#aName'), aNameW = $('#aNameW'), aNameBar = $('#aNameBar'), aGap = $('#aGap'), aIgs = $('#aIgs'), aBio = $('#aBio');
+const artistEl = $('#artist'), aTop = $('#aTop'), aHero = $('#aHero'), aPhoto = $('#aPhoto'), aName = $('#aName'), aNameW = $('#aNameW'), aNameBar = $('#aNameBar'), aGap = $('#aGap'), aIgs = $('#aIgs'), aBio = $('#aBio'), aOpen = $('#aOpen');
 let current = null, origin = null, currentOrigin = null, openedFromList = false, busy = null;
 
 function fitName(){
@@ -1890,6 +2003,7 @@ artistEl.addEventListener('scroll', () => {
 
 function fillArtist(a){
   aName.firstElementChild.textContent = a.name; aNameW.firstElementChild.textContent = a.name;
+  fillOpenInfo(a, aOpen);
   aIgs.innerHTML = a.handles.length ? '<span class="lbl">instagram:</span>' + a.handles.map(igHTML).join('') : '';
   aBio.className = 'a-bio';
   if (a.bio){ aBio.innerHTML = ''; a.bio.split(/\n+/).forEach(t => { const p = document.createElement('p'); p.textContent = t; aBio.appendChild(p); }); }
@@ -2009,14 +2123,14 @@ function shrinkHero(e){
   // na página, e isso não deve contar como "o usuário interagiu".
   if (e && e.isTrusted === false) return;
   heroShrunk = true;
-  document.getElementById('map-dim').classList.add('hidden');
   // a marca (cobrona) some, e para de animar (sem gasto de CPU desenhando
   // algo que não aparece mais) — a marquee do topo (.event-marquee)
   // continua visível/rodando normalmente, só troca de cinza chapado+preto
   // pro degradê+branco de sempre (ver .interacted no CSS)
   const snakeCanvas = document.getElementById('hero-snake-canvas');
   if (snakeCanvas) snakeCanvas.classList.add('hidden');
-  document.querySelector('.event-marquee').classList.add('interacted');
+  document.documentElement.classList.add('interacted');   // topo vira degradê, base vira rosa com o botão ativo lima
+  setTimeout(() => setInfoOpen(true), 500);                 // o cartão informativo começa fechado (só a legenda) e abre quando a cobrona sai
   stopHeroSnake();
   document.removeEventListener('pointerdown', shrinkHero);
   document.removeEventListener('wheel', shrinkHero);
@@ -2035,24 +2149,37 @@ const aboutPage = document.getElementById('about-page');
 const switchMapBtn = document.getElementById('switch-map');
 const switchListBtn = document.getElementById('switch-list');
 
-let currentMode = 'map'; // 'map' | 'list' | 'about'
+// cartão informativo: começa fechado (só a legendinha), abre sozinho quando a cobrona some (ver shrinkHero); o X fecha; clicar na legendinha abre de novo
+const infoEl = document.getElementById('info');
+// o cartão aberto fecha sozinho depois de 1 minuto (ou quando um ponto do mapa é clicado, ver os pins)
+const INFO_AUTO_CLOSE_MS = 60000;
+let infoTimer = 0;
+function setInfoOpen(open){
+  infoEl.classList.toggle('open', open); infoEl.setAttribute('aria-expanded', String(open));
+  clearTimeout(infoTimer);
+  if (open) infoTimer = setTimeout(() => setInfoOpen(false), INFO_AUTO_CLOSE_MS);
+}
+document.getElementById('info-close').addEventListener('click', e => { e.stopPropagation(); setInfoOpen(false); });
+infoEl.addEventListener('click', () => { if (!infoEl.classList.contains('open')) setInfoOpen(true); });
+
+let currentMode = 'map';   // 'map' | 'list' | 'about'
+let baseMode = 'map';      // o que está por baixo do "sobre": mapa ou lista
 
 function applyMode(mode){
   currentMode = mode;
-  heroEl.classList.toggle('lifted', mode !== 'map');
-  // a .list-page fica parada (é a camada de base); o "sobre" desliza por
-  // cima dela — .active controla o translateY, não display, pra dar a
-  // transição suave entre lista e sobre
+  if (mode !== 'about') baseMode = mode;
+  // só a lista levanta o mapa como cortina; o "sobre" desliza por cima do que estiver aberto
+  heroEl.classList.toggle('lifted', baseMode === 'list');
   aboutPage.classList.toggle('active', mode === 'about');
-  switchMapBtn.classList.toggle('active', mode === 'map');
-  switchListBtn.classList.toggle('active', mode === 'list');
-  if (mode === 'list') fitBig();
+  switchMapBtn.classList.toggle('active', baseMode === 'map');
+  switchListBtn.classList.toggle('active', baseMode === 'list');
+  if (baseMode === 'list') fitBig();
 }
 switchMapBtn.addEventListener('click', () => applyMode('map'));
 switchListBtn.addEventListener('click', () => applyMode('list'));
-document.getElementById('about-btn').addEventListener('click', () => applyMode('about'));
-document.getElementById('about-close').addEventListener('click', () => applyMode('map'));
-document.getElementById('list-close').addEventListener('click', () => applyMode('map'));
+// a barra da direita abre e fecha o "sobre"
+document.getElementById('about-btn').addEventListener('click', () => applyMode(currentMode === 'about' ? baseMode : 'about'));
+document.getElementById('about-close').addEventListener('click', () => applyMode(baseMode));
 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape'){ if (current){ $('#aClose').click(); return; } applyMode('map'); } });
 
@@ -2077,6 +2204,7 @@ async function boot(){
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity:'base' }));
   ARTISTS.forEach(a => BY_SLUG.set(a.slug, a));
   renderList();
+  renderEnderecos();
   fitBig(); document.fonts.ready.then(fitBig);
   route();
 }
