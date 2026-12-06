@@ -130,16 +130,14 @@
          display:flex; align-items:flex-start; gap:16px; padding:8px; border-radius:12px; background:#FFFFFF;
          box-shadow:0 4px 4px rgba(0,0,0,0.15), 0 1px 1.5px rgba(0,0,0,0.3);
          color:#000; font-family:var(--sans-display); font-weight:400; max-width:calc(100% - 2 * var(--bar-s) - 38px); cursor:pointer; }
-  .info.open{ padding:24px; cursor:default; animation:info-in 0.35s ease; }
+  .info.open{ padding:24px; cursor:default; animation:info-in 0.35s ease;
+              box-shadow:0 4px 4px rgba(0,0,0,0.15), 0 1px 1.5px rgba(0,0,0,0.3), inset 0 0 34px 0 var(--grad-b); }   /* aberto: brilho rosa por dentro */
   @keyframes info-in{ from{ opacity:0; transform:translateY(-8px); } to{ opacity:1; transform:none; } }
   .info-main{ display:flex; flex-direction:column; min-width:0; }
   .info.open .info-main{ width:406px; max-width:100%; }
   .info:not(.open) .info-text, .info:not(.open) .info-close{ display:none; }
-  .info-text{ padding-bottom:60px; }
-  .info-head{ display:flex; flex-direction:column; gap:10px; line-height:normal; }
-  .info-title{ margin:0; font-size:48px; font-weight:400; line-height:normal; }
-  .info-date{ margin:0; font-size:32px; line-height:normal; }
-  .info-body{ margin-top:32px; font-size:20px; line-height:normal; width:405px; max-width:100%; }
+  .info-text{ padding-bottom:40px; }
+  .info-body{ font-size:24px; line-height:normal; width:405px; max-width:100%; color:var(--grad-b); }   /* texto do aviso em rosa, legenda em preto */
   .info-body p{ margin:0; }
   .info-body p.sep{ margin-top:1.21em; }
   .info-body a{ color:inherit; text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; }
@@ -159,8 +157,8 @@
     .info{ left:calc(var(--bar-s) + 12px); top:calc(var(--bar-t) + 12px); max-width:calc(100% - 2 * var(--bar-s) - 24px); }
     .info.open{ padding:18px; gap:12px; max-height:calc(100% - var(--bar-t) - var(--bar-b) - 24px); overflow-y:auto; }
     .info.open .info-main{ width:auto; flex:1; }
-    .info-text{ padding-bottom:28px; }
-    .info-title{ font-size:30px; } .info-date{ font-size:22px; } .info-body{ font-size:15px; margin-top:20px; width:auto; }
+    .info-text{ padding-bottom:24px; }
+    .info-body{ font-size:17px; width:auto; }
     .info.open .info-legend{ font-size:13px; gap:8px 14px; padding:0; flex-wrap:wrap; }
     .info.open .legend-item img{ width:18px; height:18px; }
   }
@@ -312,6 +310,12 @@
     .row:hover .thumb, .row:focus-within .thumb{ width:calc(var(--thumb-w) * 2.6); height:calc(var(--thumb-h) * 2.6); }
     .row:hover .thumb{ transition-delay:.35s; } /* só ao entrar com o mouse; ao sair, volta na hora */
   }
+  /* nome + situação na edição: lado a lado no desktop, a situação embaixo do nome no celular */
+  .row-text{ flex:1; min-width:0; display:flex; align-items:center; gap:clamp(10px, 1.6vw, 24px); }
+  .row-open{ flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:14px; line-height:normal; }
+  .row-open:empty{ display:none; }
+  .row-open .day-label, .row-open .day-pill{ font-size:1em; }
+  @media (max-width:640px){ .row-text{ flex-direction:column; align-items:flex-start; gap:6px; } .row-open{ font-size:12px; } }
   .name{ font-size:clamp(1.2rem, .7rem + 2.1vw, 3rem); line-height:1.3; letter-spacing:-.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ig{ flex:none; font-size:clamp(.8rem, .62rem + .75vw, 1.25rem); white-space:nowrap; }
   .ig:hover{ text-decoration:underline; text-underline-offset:3px; }
@@ -521,13 +525,8 @@
   <div class="info" id="info" role="region" aria-label="Edição II: Presente de Natal" aria-expanded="false">
     <div class="info-main">
       <div class="info-text">
-        <div class="info-head">
-          <h2 class="info-title">Edição II:<br>Presente de Natal</h2>
-          <p class="info-date">11 – 12 Dez.</p>
-        </div>
         <div class="info-body">
-          <p>Nessa edição cerca de 20 artistas do Circuito de Ateliês do Centro, abrem suas portas para uma venda especial de Natal.</p>
-          <p>Confira aqui os artistas participantes e endereços.</p>
+          <p>Nessa edição cerca de 20 artistas do Circuito de Ateliês do Centro, abrem suas portas para uma venda especial de Natal. Confira aqui os artistas participantes e endereços.</p>
           <p class="sep">Programação e horários em <a href="https://instagram.com/circuito.de.atelies.do.centro" target="_blank" rel="noopener">@circuito.de.atelies.do.centro</a></p>
         </div>
       </div>
@@ -536,7 +535,7 @@
         <span class="legend-item"><img class="dot-nao" src="assets/legenda-nao-participante.svg" alt="">Não Participante</span>
       </div>
     </div>
-    <button class="info-close" id="info-close" aria-label="Fechar"><img src="assets/popup-fechar.svg" alt=""></button>
+    <button class="info-close" id="info-close" aria-label="Fechar"><img src="assets/popup-fechar-rosa.svg" alt=""></button>
   </div>
 
   <canvas class="hero-snake-canvas" id="hero-snake-canvas"></canvas>
@@ -1870,8 +1869,10 @@ function renderList(){
   const frag = document.createDocumentFragment();
   ARTISTS.forEach(a => {
     const li = document.createElement('li'); li.className = 'row'; li._a = a;
-    li.innerHTML = `<a class="row-link" href="#/${a.slug}"><span class="thumb"><i></i></span><span class="name"></span></a>`;
+    li.innerHTML = `<a class="row-link" href="#/${a.slug}"><span class="thumb"><i></i></span><span class="row-text"><span class="name"></span><span class="row-open"></span></span></a>`;
     li.querySelector('.name').textContent = a.name;
+    fillOpenInfo(a, li.querySelector('.row-open'));   // "Aberto: [datas]" ou "Não participa da edição"
+
     if (a.handles.length) li.insertAdjacentHTML('beforeend', a.handles.map(igHTML).join(' '));
     li.addEventListener('mouseenter', () => prefetchMid(a, li));
     li.querySelector('.row-link').addEventListener('pointerdown', () => prefetchMid(a, li), { passive:true });
