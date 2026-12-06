@@ -295,23 +295,25 @@
               padding:calc(var(--bar-t) + 1.6rem) var(--bar-s) calc(var(--bar-b) + 2rem + env(safe-area-inset-bottom)); }
   .list-page{ font-family:var(--sans-display); font-weight:380; letter-spacing:-.012em; }
   .row-link, .ig{ text-decoration:none; }
-  /* toggle Artistas | Endereços (Figma 29:455): cartão cinza claro com brilho rosa; o ativo é uma pílula branca */
-  .list-toggle{ display:inline-flex; align-items:center; gap:24px; padding:8px; margin:calc(var(--pad) * .9) var(--pad) 0; border-radius:12px;
-                background:var(--bar-bg); box-shadow:0 4px 4px rgba(0,0,0,0.15), 0 1px 1.5px rgba(0,0,0,0.3), inset 0 0 14px 0 var(--grad-b); }
+  /* toggle Artistas | Endereços (Figma 29:455): cartão cinza claro com brilho rosa; o ativo é uma pílula branca. Centralizado na página. */
+  .list-toggle{ display:flex; width:fit-content; align-items:center; gap:4px; padding:4px; margin:calc(var(--pad) * .9) auto 0; border-radius:12px;
+                background:var(--bar-bg); box-shadow:0 2px 6px 2px rgba(0,0,0,0.15), 0 1px 2px rgba(0,0,0,0.3), inset 0 0 14px 0 var(--grad-b); }
   .list-toggle button{ border:0; background:transparent; padding:10px; border-radius:12px; cursor:pointer; color:#000;
-                       font-family:var(--sans-display); font-weight:400; font-size:18px; line-height:normal; white-space:nowrap; }
+                       font-family:var(--sans-display); font-weight:400; font-size:12px; line-height:normal; white-space:nowrap; }
   .list-toggle button.active{ background:#FFFFFF; box-shadow:0 1px 1px rgba(0,0,0,0.3), 0 2px 3px rgba(0,0,0,0.15); }
-  /* lista por endereço: sem foto; número do pin no lugar da miniatura, nome do espaço e endereço */
+  /* lista por endereço: sem foto; o número vai numa bolinha igual à do mapa (um pouco maior), a 24px do nome */
   .list-end[hidden]{ display:none; }
-  .row-end .row-link{ background:none; border:0; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; }
-  .end-num{ flex:none; width:var(--thumb-w); font-size:clamp(1rem, .6rem + 1.2vw, 1.8rem); letter-spacing:-.02em; color:var(--mid); font-variant-numeric:tabular-nums; }
+  .row-end .row-link{ background:none; border:0; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; gap:24px; }
+  .end-pin{ flex:none; width:32px; height:32px; font-size:0.75rem; isolation:isolate; }
   .end-addr{ flex:none; font-size:clamp(.8rem, .62rem + .75vw, 1.25rem); white-space:nowrap; color:var(--mid); }
   .end-addr-m{ display:none; }
+  .end-side{ flex:none; display:flex; align-items:center; justify-content:flex-end; }
+  .row-end.nao .row-text .row-open{ display:none; }              /* desktop: o chip "não participa" fica à direita, no lugar do endereço */
   .row-end.pending .name{ color:var(--mid); }
   @media (max-width:640px){
-    .end-addr-d{ display:none; }
-    .row-end .row-link{ align-items:flex-start; }                             /* número alinhado ao nome, não ao meio do bloco */
-    .end-num{ padding-top:.2em; }
+    .end-side{ display:none; }
+    .row-end.nao .row-text .row-open{ display:flex; }            /* celular: o chip volta pra baixo do nome */
+    .row-end .row-link{ align-items:flex-start; }
     .end-addr-m{ display:block; white-space:normal; font-size:.85rem; line-height:1.25; flex:none; }
   }
   @media (max-width:640px){
@@ -419,7 +421,7 @@
              font-family:var(--sans-display); font-weight:400; font-size:12px; line-height:normal; white-space:nowrap;
              box-shadow:inset 0 0 1.5em 0 var(--grad-b); }   /* em: a 12px dá 6px 8px / raio 12 / brilho 18, como no Figma, e escala com a fonte */
   .day-pill.aberto{ background:var(--grad-a); color:#000; }
-  .day-pill.fechado{ background:#636363; color:var(--grad-b); }   /* fechado e Não Participante: texto rosa */
+  .day-pill.fechado{ background:var(--bar-bg); color:var(--grad-b); }   /* Não participa da edição: fundo V27 cinza claro (#F2F2F7), texto rosa */
   .photo-note{ font-family:var(--sans-display); font-size:0.75rem; color:var(--gray); font-style:italic; margin-top:0.9rem; grid-column:1 / -1; }
 
   .map-error{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -1901,15 +1903,19 @@ function renderEnderecos(){
     const part = loc.artistas.some(a => a.presente);
     const title = loc.local || (part ? loc.endereco : 'Ateliê');            // mesma regra do drawer: o endereço só aparece nos espaços com participantes
     const addr = part && loc.local ? loc.endereco : '';
-    const li = document.createElement('li'); li.className = 'row row-end in' + (loc.lat == null ? ' pending' : '');
-    li.innerHTML = '<button class="row-link" type="button"><span class="end-num"></span><span class="row-text"><span class="name"></span><span class="end-addr end-addr-m"></span><span class="row-open"></span></span></button><span class="end-addr end-addr-d"></span>';
-    li.querySelector('.end-num').textContent = pinLabel(loc);
+    const li = document.createElement('li'); li.className = 'row row-end in' + (loc.lat == null ? ' pending' : '') + (part ? '' : ' nao');
+    li.innerHTML = '<button class="row-link" type="button"><span class="pin end-pin"></span><span class="row-text"><span class="name"></span><span class="end-addr end-addr-m"></span><span class="row-open"></span></span></button>'
+                 + '<span class="end-side"><span class="end-addr end-addr-d"></span><span class="row-open end-chip"></span></span>';
+    const bullet = li.querySelector('.end-pin');
+    bullet.classList.add(part ? 'aberto' : 'fechado'); bullet.textContent = pinLabel(loc);   // mesma cor do pin do mapa
     li.querySelector('.name').textContent = title;
     li.querySelectorAll('.end-addr').forEach(e => { e.textContent = addr; if (!addr) e.style.display = 'none'; });
     // situação do espaço: "Aberto:" + as datas em que algum artista abre, ou "Não participa da edição"
     const ref = loc.artistas.find(a => a.dias && a.dias.length);
     const dias = ref ? ref.dias.map((d, i) => ({ label: d.label, on: loc.artistas.some(a => a.dias && a.dias[i] && a.dias[i].on) })) : [];
-    fillOpenInfo({ dias, presente: part }, li.querySelector('.row-open'));
+    const info = { dias, presente: part };
+    fillOpenInfo(info, li.querySelector('.row-text .row-open'));
+    if (!part) fillOpenInfo(info, li.querySelector('.end-chip'));   // à direita no desktop
     li.querySelector('.row-link').addEventListener('click', () => goToLocation(loc));
     frag.appendChild(li);
   });
