@@ -309,7 +309,6 @@
   .end-addr-m{ display:none; }
   .end-side{ flex:none; display:flex; align-items:center; justify-content:flex-end; }
   .row-end.nao .row-text .row-open{ display:none; }              /* desktop: o chip "não participa" fica à direita, no lugar do endereço */
-  .row-end.pending .name{ color:var(--mid); }
   @media (max-width:640px){
     .end-side{ display:none; }
     .row-end.nao .row-text .row-open{ display:flex; }            /* celular: o chip volta pra baixo do nome */
@@ -1901,7 +1900,7 @@ function renderEnderecos(){
     const part = loc.artistas.some(a => a.presente);
     const title = loc.local || (part ? loc.endereco : 'Ateliê');            // mesma regra do drawer: o endereço só aparece nos espaços com participantes
     const addr = part && loc.local ? loc.endereco : '';
-    const li = document.createElement('li'); li.className = 'row row-end in' + (loc.lat == null ? ' pending' : '') + (part ? '' : ' nao');
+    const li = document.createElement('li'); li.className = 'row row-end in' + (part ? '' : ' nao');
     li.innerHTML = '<button class="row-link" type="button"><span class="pin end-pin"></span><span class="row-text"><span class="name"></span><span class="end-addr end-addr-m"></span><span class="row-open"></span></span></button>'
                  + '<span class="end-side"><span class="end-addr end-addr-d"></span><span class="row-open end-chip"></span></span>';
     const bullet = li.querySelector('.end-pin');

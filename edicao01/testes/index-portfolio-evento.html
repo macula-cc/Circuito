@@ -2,9 +2,20 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
+<!-- fora do Google por ora (versão antiga/de teste) -->
+<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no, address=no, email=no, date=no">
 <title>Circuito de Ateliês do Centro</title>
+
+<!-- Google Analytics -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-B98G04GM9E"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-B98G04GM9E');
+</script>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,6 +32,11 @@
     --gray: #6b6b6b;
     --hover: #f0f0f0;
     --paper:#fff;
+    /* fundo do mapa: claro de dia, escuro a partir das 18h (horário do
+       Rio) — ver script no <head>, que sobrescreve isso cedo, antes do
+       body pintar. Só afeta o mapa; o resto do site (lista, sobre) nunca
+       muda de cor. */
+    --map-bg:#C8C8CA;
   }
   *{ box-sizing:border-box; }
   html, body{ height:100%; overflow:hidden; }
@@ -43,17 +59,18 @@
      uma cortina revelando a página preta que já está por baixo o tempo
      todo (ver .about-page), em vez de um overlay que aparece por cima */
   .hero.lifted{ transform:translateY(-100%); }
-  #map{ position:absolute; inset:0; width:100%; height:100%; background:#e9e9e9; z-index:1; isolation:isolate; }
+  #map{ position:absolute; inset:0; width:100%; height:100%; background:var(--map-bg); z-index:1; isolation:isolate; }
   /* MapLibre é vetorial — não tem mais tile-pane pra filtrar via CSS; as
      cores de água/terra são definidas direto no estilo (ver applyMonochromeStyle,
      JS), camada por camada, em vez de um filtro aproximado por cima do raster */
-  .maplibregl-map{ background:#e9e9e9; font-family:var(--sans); }
+  .maplibregl-map{ background:var(--map-bg); font-family:var(--sans); }
 
-  /* TESTE: véu branco bem sutil (10% de opacidade) + blur em vez do
-     preto/cinza com multiply usado antes — clareia levemente o mapa,
-     sem lavar as cores/pins. Some no primeiro toque, junto com a marca. */
-  .map-dim{ position:absolute; inset:0; z-index:150; background:rgba(255,255,255,0.1);
-            backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);
+  /* cinza bem claro, levemente transparente (10%) — dá pra ver o mapa de
+     leve por baixo (ruas, quarteirões, pontos) em vez de esconder tudo.
+     Sem blur: o mapa aparece nítido, só suave. Não é branco puro — mesmo
+     tom do fundo inicial do .event-marquee, pra combinar as duas faixas.
+     Some no primeiro toque, junto com a marca. */
+  .map-dim{ position:absolute; inset:0; z-index:150; background:rgba(216,216,214,0.90);
             pointer-events:none; transition:opacity 0.6s ease; }
   .map-dim.hidden{ opacity:0; }
 
@@ -61,11 +78,10 @@
      do gerador de vídeo (desenha progressivamente, depois apaga, recomeça
      de outro ponto), sem os pinos numerados (só a linha), com o gradiente
      escuro->cinza claro por perna (ver heroStrokeLegsInRange, JS). Fica
-     ACIMA do .map-dim (150) — não atrás dele — pra não pegar o
-     backdrop-filter:blur(3px) do overlay, que borrava o traço. Some junto
-     com o overlay quando o hero encolhe (ver shrinkHero). O nome/data/edição
-     do evento vivem só na marquee do topo (ver .event-marquee), não tem
-     mais texto por cima da marca. */
+     ACIMA do .map-dim (150) pra ficar visível por cima do véu cinza. Some
+     junto com o overlay quando o hero encolhe (ver shrinkHero). O
+     nome/data/edição do evento vivem só na marquee do topo (ver
+     .event-marquee), não tem mais texto por cima da marca. */
   /* width/height:100% explícitos são necessários aqui: canvas é elemento
      "replaced" e, mesmo com inset:0, um replaced element position:absolute
      sem width/height definido usa o tamanho intrínseco (os atributos
@@ -75,47 +91,46 @@
                        transition:opacity 0.6s ease; }
   .hero-snake-canvas.hidden{ opacity:0; }
 
-  /* ---------------- TESTE2: "poster" (estágio inicial) ----------------
-     em vez de desenhar uma marca própria reenquadrada (que não batia com
-     a posição real dos pins quando o fundo cinza sumisse), reaproveita a
-     PRÓPRIA cobrona que já roda por baixo (.hero-snake-canvas, mesma
-     animação/posição de sempre) — só entra um fundo cinza opaco ATRÁS
-     dela (escondendo mapa/pins reais) e o título/estatísticas por CIMA.
-     Como é o mesmo canvas o tempo todo (nunca troca de marca), quando o
-     fundo cinza some no primeiro toque a marca já está exatamente onde
-     vai continuar, sem nenhum salto visual. */
-  .hero-splash-bg{ position:absolute; inset:0; z-index:155; background:rgba(216,216,214,0.90);
-                    transition:opacity 0.6s ease; }
-  .hero-splash-bg.hidden{ opacity:0; pointer-events:none; }
-  /* TESTE3: em vez do título de 2 linhas do teste2, o fundo inteiro vira uma
-     "parede" de 4 faixas de marquee (texto corrido, alternando direção),
-     desenhadas direto no canvas (ver drawMarqueeWallRows/updateMarqueeWallLayout,
-     JS) — mesma técnica de negativo por cima (destination-in com o traço da
-     cobrinha) só que agora contra texto em movimento em vez de estático. */
-
   /* ---------------- Marquee do evento (topo) ----------------
      faixa full-bleed no topo com o nome/data/edição se repetindo em
-     scroll horizontal contínuo — substitui as pílulas testadas antes.
-     Fundo em degradê preto->cinza bem claro (nunca chega no branco puro,
-     senão o texto branco sumiria de vez na ponta clara) FIXO na faixa
-     (não anda junto com o texto). Texto sempre branco sólido, sem
-     mix-blend-mode nem mask-image — as duas técnicas testadas antes pra
-     inverter a cor automaticamente deixavam o texto com aliasing pior
-     (percebido como "pixelado", sobretudo em telas retina); cor sólida
-     lisa garante a mesma qualidade de renderização do resto do site. */
-  /* TESTE2: fica escondida atrás do "poster" (opacity:0) até o primeiro
-     toque — ver .revealed, adicionada em shrinkHero. Sem isso ela ficava
-     visível por cima do fundo cinza do poster, competindo com o título
-     dele (as duas mostravam "Ateliês abertos" ao mesmo tempo). */
+     scroll horizontal contínuo — substitui o hero-title grande centralizado
+     usado antes. Fundo em degradê preto->cinza bem claro (nunca chega no
+     branco puro na PONTA CLARA DO DEGRADÊ, senão o texto branco sumiria
+     de vez ali) FIXO na faixa (não anda junto com o texto). Texto branco
+     sólido nesse estado (fora dos dias do evento), sem mix-blend-mode nem
+     mask-image — as duas técnicas testadas pra inverter a cor
+     automaticamente deixavam o texto com aliasing pior (percebido como
+     "pixelado", sobretudo em telas retina); cor sólida lisa garante a
+     mesma qualidade de renderização do resto do site.
+     Antes da 1ª interação, fundo cinza chapado (mesmo tom do .map-dim, sem
+     transparência) com texto preto, sempre — nos dias do evento ou não.
+     Só depois que a marca some (shrinkHero) e vira o degradê (.interacted)
+     é que muda: nos dias do evento a ponta escura vira verde-limão (mesmo
+     tom dos pins/cobrinha) em vez de preto — e o texto continua PRETO
+     também (não branco, que sumiria em cima do verde); fora do evento
+     continua o degradê preto->cinza de sempre, com texto branco de sempre
+     (branco não sumiria ali, é só o verde que exigia trocar o texto). */
   .event-marquee{ position:absolute; top:0; left:0; right:0; z-index:220;
                    padding:6px 0; overflow:hidden; isolation:isolate;
-                   background:linear-gradient(to right, #050505, #d8d8d6);
-                   opacity:0; pointer-events:none; transition:opacity 0.6s ease; }
-  .event-marquee.revealed{ opacity:1; pointer-events:auto; }
+                   background:#d8d8d6; }
+  .event-marquee.interacted{ background:linear-gradient(to right, #050505, #d8d8d6); }
+  html.evento-hoje .event-marquee.interacted{ background:linear-gradient(to right, #39FF14, #d8d8d6); }
   .marquee-layer{ display:flex; align-items:center; overflow:hidden; }
+  /* animation-play-state:paused até as fontes (Inter/Instrument Serif,
+     carregadas via <link> no <head>, font-display:swap) terminarem de
+     carregar de verdade — ver "fonts-ready" no JS. Sem isso, a rolagem
+     começa medindo a largura com a fonte de fallback do sistema; quando a
+     webfont troca no meio da animação, width:max-content reflui e muda a
+     largura do segmento em ~20% (medido), o que desloca o ponto onde
+     translateX(-50%) fecha o loop — trava/corta o texto visivelmente.
+     Mais comum no celular por causa de rede mais lenta/variável. */
   .marquee-track{ display:flex; align-items:baseline; width:max-content;
-                   white-space:nowrap; color:#fff;
-                   animation:marquee-scroll 180s linear infinite; }
+                   white-space:nowrap; color:#111111; transition:color 0.6s ease;
+                   animation:marquee-scroll 180s linear infinite;
+                   animation-play-state:paused; }
+  html.fonts-ready .marquee-track{ animation-play-state:running; }
+  .event-marquee.interacted .marquee-track{ color:#fff; }
+  html.evento-hoje .event-marquee.interacted .marquee-track{ color:#111111; }
   .marquee-seg{ display:flex; align-items:baseline; }
   /* mesma tipografia/peso do resto do site pra rótulo em caixa alta (ver
      .list-title/.about-title): sans 350, letter-spacing -0.025em */
@@ -124,8 +139,7 @@
   .marquee-item.marquee-date{ font-family:var(--serif); font-weight:400; text-transform:none; letter-spacing:0;
                                font-size:2.2rem; }
   .marquee-item.marquee-date em{ font-style:italic; margin-left:0.3em; }
-  /* "Edição 01" em capitulação normal (não uppercase) — mesmo tratamento
-     do .hero-edition original, só sem o selo/pílula */
+  /* "Edição 01" em capitulação normal (não uppercase) */
   .marquee-item.marquee-edition{ text-transform:none; }
   @keyframes marquee-scroll{ from{ transform:translateX(0); } to{ transform:translateX(-50%); } }
 
@@ -134,15 +148,37 @@
     .marquee-item.marquee-date{ font-size:1.55rem; }
   }
 
+  /* ---------------- Legenda dos pins (aberto/fechado) ----------------
+     mesmo visual "vidro" do .switcher/.about-btn (fundo claro translúcido
+     + blur), pra garantir leitura em cima do mapa claro OU escuro — texto
+     sólido sempre funciona, ao contrário de branco/preto fixo que quebra
+     num dos dois modos. Bolinhas com o mesmo núcleo desfocado dos pins
+     (ver .pin::before), só menores. */
+  .map-legend{ position:absolute; top:66px; left:1rem; z-index:210;
+               display:flex; gap:0.7rem; align-items:center;
+               background:rgba(200,200,200,0.55); backdrop-filter:blur(18px) saturate(180%);
+               -webkit-backdrop-filter:blur(18px) saturate(180%);
+               border:1px solid rgba(255,255,255,0.4); border-radius:999px;
+               padding:0.35rem 0.7rem;
+               font-family:var(--sans-display); font-size:0.72rem; color:#111;
+               box-shadow:0 2px 10px rgba(0,0,0,0.08); }
+  .legend-item{ display:flex; align-items:center; gap:0.32rem; white-space:nowrap; }
+  .legend-dot{ width:10px; height:10px; border-radius:50%; position:relative; flex-shrink:0; }
+  .legend-dot::before{ content:''; position:absolute; inset:1px; border-radius:50%; filter:blur(1px); z-index:-1; }
+  .legend-dot.aberto::before{ background:#39FF14; }
+  .legend-dot.fechado::before{ background:#171717; }
+
+  @media (max-width:640px){
+    .map-legend{ top:52px; gap:0.5rem; padding:0.3rem 0.6rem; font-size:0.64rem; }
+    .legend-item{ gap:0.26rem; }
+    .legend-dot{ width:8px; height:8px; }
+  }
+
   /* ---------------- View switcher (glass pill toggle) + about button ----------------
      centralizados na parte inferior da tela — o sort-switch (por endereço/
      por artista) fica numa linha própria acima deles, mesmo esquema */
-  /* TESTE2: escondido atrás do "poster" até o primeiro toque, mesmo
-     esquema do .event-marquee acima (ver .revealed, shrinkHero) */
   .top-actions{ position:absolute; bottom:calc(1.6rem + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); z-index:500;
-                display:flex; align-items:center; gap:0.5rem;
-                opacity:0; pointer-events:none; transition:opacity 0.6s ease; }
-  .top-actions.revealed{ opacity:1; pointer-events:auto; }
+                display:flex; align-items:center; gap:0.5rem; }
   .switcher{ display:flex; gap:2px; font-family:var(--sans-display); font-weight:400; font-size:0.79rem;
              background:rgba(200,200,200,0.55); backdrop-filter:blur(18px) saturate(180%);
              -webkit-backdrop-filter:blur(18px) saturate(180%);
@@ -201,24 +237,33 @@
      garante que os pins dos ateliês fiquem sempre acima das estações,
      não importa o zoom/posição. */
   .pin-hit{ width:40px; height:40px; display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:2 !important; }
-  /* TESTE: radial-gradient não dá pra ver num disco de 24px — a faixa de
-     transição proporcional ao stop do Figma (71%->100% do raio) vira só
-     ~3.5px reais, indistinguível de uma borda dura. Troca pra um blur de
-     verdade: ::before é um círculo sólido MENOR que o .pin (inset:4px),
-     desfocado com filter:blur — o desfoque espalha a borda dele pra fora
-     até quase a borda do .pin, dando um núcleo sólido com transição
-     realmente esfumada. Número fica no .pin (::before não borra o texto,
-     só o próprio pseudo-elemento). Sem box-shadow no estado de repouso —
-     a sombra confundia com o esfumado; continua só no hover/active. */
-  .pin{ width:29px; height:29px; border-radius:50%; position:relative;
+  /* radial-gradient não dá pra ver num disco de 24px — a faixa de
+     transição proporcional a um stop tipo Figma (ex: 71%->100% do raio)
+     vira só uns pixels reais, indistinguível de uma borda dura. Usa um
+     blur de verdade: ::before é um círculo sólido MENOR que o .pin
+     (inset:2px), desfocado com filter:blur — o desfoque espalha a borda
+     dele pra fora até quase a borda do .pin, dando um núcleo sólido com
+     transição realmente esfumada. Número fica no .pin (::before não
+     borra o texto, só o próprio pseudo-elemento). Sem box-shadow no
+     estado de repouso — a sombra confundia com o esfumado; continua só
+     no hover/active. */
+  .pin{ width:24px; height:24px; border-radius:50%; position:relative;
         display:flex; align-items:center; justify-content:center;
-        font-family:var(--mono); font-size:0.65rem; font-weight:500; color:#fff; letter-spacing:0.01em;
+        font-family:var(--mono); font-size:0.6rem; font-weight:500; letter-spacing:0.01em;
         transition:transform 0.18s cubic-bezier(.4,0,.2,1), box-shadow 0.18s ease;
         transform:scale(1); }
   .pin::before{ content:''; position:absolute; inset:2px; border-radius:50%;
-                background:#171717; filter:blur(2.4px); z-index:-1; }
+                filter:blur(2px); z-index:-1; }
   .pin-hit:hover .pin, .pin-hit:active .pin{ transform:scale(1.18); box-shadow:0 4px 16px rgba(0,0,0,0.35); }
   .pin.active{ transform:scale(1.18); box-shadow:0 0 0 3px rgba(0,0,0,0.18); }
+  /* cor com significado (ver .day-pill), não decorativa: verde quando o
+     espaço tem pelo menos um artista presente (hoje, se for dia 18 ou 19;
+     em qualquer um dos dois dias fora dessa janela — ver isLocationOpenNow,
+     JS), preto quando não. */
+  .pin.fechado::before{ background:#171717; }
+  .pin.fechado{ color:#fff; }
+  .pin.aberto::before{ background:#39FF14; }
+  .pin.aberto{ color:#173318; }
 
   /* transit stations (metrô/VLT): blue circular badge with letter — click
      to see the name and type in a popup. Two distinct blue tones (not a
@@ -243,11 +288,11 @@
      licença, não só estética) — texto/fundo mais fracos que o padrão do
      MapLibre, e a versão completa também aparece no "Sobre" */
   .maplibregl-ctrl-group{ border-radius:0 !important; box-shadow:none !important; border:1px solid var(--line) !important; }
-  .maplibregl-ctrl-group button{ background:#fff !important; color:#111 !important; font-family:var(--sans-display) !important; }
+  .maplibregl-ctrl-group button{ background:var(--paper) !important; color:var(--ink) !important; font-family:var(--sans-display) !important; }
   .maplibregl-ctrl-attrib{ font-family:var(--sans-display); font-size:0.68rem !important; background:rgba(255,255,255,0.75) !important; }
   .locate-control-btn{ width:29px; height:29px; display:flex; align-items:center; justify-content:center;
-                        background:#fff; border:1px solid var(--line); border-top:none; cursor:pointer;
-                        font-size:1rem; color:#111; }
+                        background:var(--paper); border:1px solid var(--line); border-top:none; cursor:pointer;
+                        font-size:1rem; color:var(--ink); }
 
   .user-dot{ position:relative; width:14px; height:14px; border-radius:50%; background:#3B82F6; border:2px solid #fff;
              box-shadow:0 0 0 4px rgba(59,130,246,0.28); }
@@ -265,11 +310,11 @@
      abre, e de volta pra baixo quando fecha, cobrindo/revelando a lista
      sem precisar trocar de display — dá pra ir de lista pra sobre e
      voltar com uma transição suave em vez de um corte seco. */
-  .list-page{ position:fixed; inset:0; background:#ffffff;
+  .list-page{ position:fixed; inset:0; background:var(--paper);
               overflow-y:auto; -webkit-overflow-scrolling:touch; }
   .list-page .list-close{ position:fixed;
              top:calc(1.6rem + env(safe-area-inset-top)); right:calc(1.6rem + env(safe-area-inset-right));
-             background:rgba(0,0,0,0.08); color:#111; z-index:2; }
+             background:rgba(0,0,0,0.08); color:var(--ink); z-index:2; }
   .list-page .list-close:hover{ background:rgba(0,0,0,0.16); }
 
   /* padding-bottom generoso pra o último item da lista não ficar embaixo
@@ -348,12 +393,11 @@
             transition:opacity 0.25s ease; z-index:900; }
   .overlay.open{ opacity:1; pointer-events:auto; }
 
+  /* fundo branco chapado (não mais vidro translúcido) — mesmo motivo do
+     .lightbox-modal: garante leitura independente do que estiver no mapa */
   .drawer{ position:fixed; z-index:950; display:flex; flex-direction:column;
            transition:transform 0.35s cubic-bezier(.4,0,.2,1);
-           background:rgba(255,255,255,0.35);
-           backdrop-filter:blur(32px) saturate(180%);
-           -webkit-backdrop-filter:blur(32px) saturate(180%);
-           border:1px solid rgba(255,255,255,0.6);
+           background:#fff;
            border-radius:10px;
            box-shadow:0 24px 70px rgba(0,0,0,0.25); }
   @media (min-width:781px){
@@ -416,9 +460,17 @@
   .artist-room{ font-family:var(--sans-display); font-size:0.75rem; color:var(--gray); margin-top:0.3rem; }
   .artist-room .artist-obs{ border:1px solid var(--line); padding:0.05rem 0.3rem; }
   .day-badges{ display:flex; gap:0.35rem; margin-top:0.45rem; flex-wrap:wrap; }
-  .day-pill{ font-family:var(--sans-display); font-size:0.68rem; padding:0.15rem 0.45rem; border-radius:3px; border:1px solid transparent; }
-  .day-pill.present{ background:#DFF3E3; color:#1F6B33; border-color:#B9E0C2; }
-  .day-pill.absent{ background:#FBE2E0; color:#9A3324; border-color:#F0C4C0; }
+  /* mesmo estilo/técnica dos pins (ver .pin::before): núcleo sólido menor
+     (inset:1px) desfocado, dando uma borda esfumada em vez de borda dura
+     — verde quando presente, preto quando não, mesmas cores/contraste. */
+  .day-pill{ font-family:var(--sans-display); font-size:0.68rem; font-weight:500;
+             padding:0.15rem 0.45rem; border-radius:3px; position:relative; }
+  .day-pill::before{ content:''; position:absolute; inset:1px; border-radius:2px;
+                      filter:blur(2px); z-index:-1; }
+  .day-pill.present::before{ background:#39FF14; }
+  .day-pill.present{ color:#173318; }
+  .day-pill.absent::before{ background:#171717; }
+  .day-pill.absent{ color:#fff; }
   .photo-note{ font-family:var(--sans-display); font-size:0.75rem; color:var(--gray); font-style:italic; margin-top:0.9rem; grid-column:1 / -1; }
 
   .map-error{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -433,11 +485,10 @@
                      calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left)); }
   .lightbox.open{ opacity:1; pointer-events:auto; }
 
+  /* fundo branco chapado (não mais vidro translúcido) — garante leitura
+     do nome/bio independente do que estiver por baixo no mapa */
   .lightbox-modal{ position:relative; width:100%; height:100%;
-                    background:rgba(255,255,255,0.35);
-                    backdrop-filter:blur(32px) saturate(180%);
-                    -webkit-backdrop-filter:blur(32px) saturate(180%);
-                    border:1px solid rgba(255,255,255,0.6);
+                    background:#fff;
                     border-radius:10px;
                     box-shadow:0 24px 70px rgba(0,0,0,0.25);
                     display:flex; flex-direction:column;
@@ -465,10 +516,16 @@
                           align-items:center; justify-content:center;
                           font-family:var(--sans-display); font-size:1.21rem; color:var(--gray); border:1px solid rgba(0,0,0,0.12); }
   .lightbox-placeholder.show{ display:flex; }
-  .lightbox-caption{ max-width:520px; margin-top:1.4rem; text-align:center; }
-  .lightbox-caption .lb-name{ font-family:var(--serif); font-size:1.32rem; color:var(--ink); margin:0 0 0.4rem; }
+  .lightbox-caption{ max-width:520px; width:100%; margin-top:1.4rem; text-align:left; }
+  /* mesmo tamanho/família do nome do espaço no drawer (.drawer-title) */
+  .lightbox-caption .lb-name{ font-family:var(--sans-display); font-weight:400; font-size:1.57rem;
+                               letter-spacing:-0.02em; line-height:1.2; color:var(--ink); margin:0 0 0.4rem; }
   .lightbox-caption .lb-room{ font-family:var(--sans-display); font-size:0.83rem; color:var(--gray); margin-bottom:0.5rem; }
-  .lightbox-caption .lb-bio{ font-family:var(--sans); font-size:0.97rem; line-height:1.55; color:var(--gray); margin:0.8rem 0 0; }
+  /* label + chips numa linha só, alinhados à esquerda */
+  .lb-days-row{ display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; }
+  .lb-days-row .day-badges{ margin-top:0; }
+  .lb-days-label{ font-family:var(--sans-display); font-size:0.83rem; color:var(--gray); }
+  .lightbox-caption .lb-bio{ font-family:var(--sans); font-size:0.97rem; line-height:1.55; color:#333; margin:0.8rem 0 0; }
   /* centralizado em toda a margem vazia do topo — lightbox-head (1.8rem)
      + padding-top do lightbox-body (1.6rem) — até onde a imagem começa,
      não só na faixa estreita do lightbox-head */
@@ -515,6 +572,31 @@
   }
 </style>
 
+<script>
+// ---------------- Dia do evento (Rio) ----------------
+// Roda cedo (aqui no <head>, antes do body pintar). Modo noturno do mapa
+// foi removido — fica sempre no claro, não importa a hora. Só resta
+// decidir o dia do evento de verdade (18 ou 19/09/2026, não só "dia 18 do
+// mês atual, seja lá qual for"), usado pro pin verde/preto (ver
+// isLocationOpenNow, JS principal), a cor da cobrona (ver
+// heroStrokeLegsInRange) e o fundo do marquee no estado inicial (ver
+// .evento-hoje .event-marquee).
+//
+// ARQUIVO DE REGISTRO/PORTFÓLIO — isEventDay forçado true (não checa a
+// data de verdade), pra guardar como ficava o visual "aceso" do site nos
+// dias do evento, mesmo depois que ele passou. Não é o index.html
+// publicado — ver index.html pro comportamento real (sempre P&B agora).
+(function(){
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year:'numeric', month:'2-digit', day:'2-digit'
+  }).formatToParts(new Date());
+  const get = t => (parts.find(p => p.type === t) || {}).value;
+  const isEventDay = true; // FORÇADO — registro de portfólio, ver comentário acima
+  window.RIO_NOW = { day: get('day'), isEventDay };
+  document.documentElement.classList.toggle('evento-hoje', isEventDay);
+})();
+</script>
+
 </head>
 <body>
 
@@ -549,16 +631,16 @@
 
 <div class="hero">
   <div id="map"></div>
-  <!-- TESTE2: fundo cinza opaco atrás da cobrona (esconde mapa/pins reais);
-       a cobrona (.hero-snake-canvas logo abaixo) é a MESMA de sempre, sem
-       reenquadrar — por isso bate exatamente com o mapa real quando esse
-       fundo some no primeiro toque (ver shrinkHero). -->
-  <div class="hero-splash-bg" id="hero-splash-bg"></div>
   <canvas class="hero-snake-canvas" id="hero-snake-canvas"></canvas>
   <div class="map-dim" id="map-dim"></div>
 
   <div class="event-marquee" aria-hidden="true">
     <div class="marquee-layer"><div class="marquee-track" id="marquee-track"></div></div>
+  </div>
+
+  <div class="map-legend">
+    <span class="legend-item"><span class="legend-dot aberto"></span>Ateliê aberto</span>
+    <span class="legend-item"><span class="legend-dot fechado"></span>Ateliê fechado</span>
   </div>
 
 </div>
@@ -598,7 +680,10 @@
       <div class="lightbox-caption" id="lightbox-caption">
         <p class="lb-name" id="lightbox-name"></p>
         <div class="lb-room" id="lightbox-room"></div>
-        <div class="day-badges" id="lightbox-days" style="justify-content:center;"></div>
+        <div class="lb-days-row">
+          <span class="lb-days-label">Ateliê aberto:</span>
+          <div class="day-badges" id="lightbox-days"></div>
+        </div>
         <p class="lb-bio" id="lightbox-bio"></p>
       </div>
     </div>
@@ -645,6 +730,15 @@ function setupMarquee(){
   track.appendChild(seg2);
 }
 setupMarquee();
+
+// só libera a rolagem do marquee (ver animation-play-state em .marquee-track)
+// depois que as fontes terminarem de carregar de verdade — com um teto de
+// 1.5s pra não travar parado pra sempre no caso raro de document.fonts.ready
+// nunca resolver (ex: navegador sem suporte à Font Loading API)
+Promise.race([
+  document.fonts ? document.fonts.ready : Promise.resolve(),
+  new Promise(r => setTimeout(r, 1500))
+]).then(() => document.documentElement.classList.add('fonts-ready'));
 
 /* ============================================================
    DATA SOURCE
@@ -702,6 +796,72 @@ function parseCoord(raw, min, max){
   return (isNaN(n) || n < min || n > max) ? null : n;
 }
 
+// coordenadas curadas à mão pros endereços já confirmados — mesmo
+// princípio das estações de metrô/VLT (curadas no código, sem depender de
+// serviço externo): evita depender de Latitude/Longitude digitado certo na
+// planilha (a formatação de célula do Sheets já corrompeu esses valores
+// mais de uma vez — vírgula decimal virando separador de milhar) e evita
+// geocodificação ao vivo (lenta, ~1.1s por endereço) pros endereços mais
+// comuns. Endereço NOVO que ainda não estiver aqui cai automaticamente no
+// comportamento de sempre (lê Latitude/Longitude da planilha, ou
+// geocodifica via Nominatim se estiver vazio) — nada quebra, só não fica
+// com essa otimização até alguém adicionar aqui. Só edita quem mexe no
+// código (não é editável pela planilha).
+const CURATED_COORDS = {
+  'Arco do Telles, 17 - Pça XV': { lat: -22.9027582, lng: -43.1746864 },
+  'Av. Churchill 94, 4o andar': { lat: -22.9079936, lng: -43.1703966 }, // corrigido: reaudit — batia exato com o prédio real (Ministério Público do Trabalho), ~220m do valor antigo
+  'Av. Erasmo Braga 255, Sobreloja': { lat: -22.9056853, lng: -43.1744404 },
+  'Av. Marechal Floriano 143': { lat: -22.9024075, lng: -43.1853374 },
+  'Av. Nilo Peçanha 50, 2201': { lat: -22.9060475, lng: -43.1776024 },
+  'Av. Presidente Vargas 509/1603': { lat: -22.902087, lng: -43.180236 }, // corrigido: reaudit — batia exato com o prédio real (Edifício Montreal), ~360m do valor antigo
+  'Av. Rio Branco 277': { lat: -22.9118133, lng: -43.1747917 },
+  'Avenida Beira Mar 216': { lat: -22.9105342, lng: -43.1704502 },
+  'Avenida Franklin Roosevelt 39': { lat: -22.9096441, lng: -43.1714199 },
+  'Avenida Treze de Maio, nº 13, 1909': { lat: -22.9090323, lng: -43.1771338 },
+  'Largo de Santa Rita 6, sobrado': { lat: -22.8998691, lng: -43.1811527 },
+  'Praça XV de Novembro 34, Sobreloja': { lat: -22.902694, lng: -43.174694 },
+  'Rua Acre 83': { lat: -22.9005015, lng: -43.181881 },
+  'Rua Andre Cavalcanti 108': { lat: -22.914189, lng: -43.1868113 },
+  'Rua Buenos Aires 70, 601': { lat: -22.9022024, lng: -43.1774392 },
+  'Rua Camerino, 59': { lat: -22.9007393, lng: -43.1862836 },
+  'Rua Conde de Lages 27': { lat: -22.9172024, lng: -43.1777996 },
+  'Rua Conde de Lages 44': { lat: -22.9172024, lng: -43.1777996 },
+  'Rua da Alfândega 91': { lat: -22.9025776, lng: -43.1797789 },
+  'Rua da Conceição 105': { lat: -22.9016505, lng: -43.1836073 },
+  'Rua da Quitanda 3': { lat: -22.9053821, lng: -43.1760508 },
+  'Rua da quitanda 3': { lat: -22.9054597, lng: -43.1760521 },
+  'Rua do Passeio 2': { lat: -22.9125195, lng: -43.1754608 },
+  'Rua do Rosário 104, 4º andar': { lat: -22.9026452, lng: -43.1777889 },
+  'Rua do Russel, 300': { lat: -22.9233172, lng: -43.1728138 },
+  'Rua do Senado 227': { lat: -22.9091948, lng: -43.1846348 }, // corrigido: reaudit — match exato com o número da casa, ~490m do valor antigo
+  'Rua dos invalidos 27, sobrado': { lat: -22.9090507, lng: -43.1856628 },
+  'Rua dos Inválidos 08': { lat: -22.913504, lng: -43.1842394 },
+  'Rua Luis de Camões 42': { lat: -22.9055693, lng: -43.1822654 },
+  'Rua Luís de Camões 02, sobrado': { lat: -22.904813, lng: -43.1811294 },
+  'Rua Mayrink Veiga 6, 11º andar': { lat: -22.899271, lng: -43.180383 },
+  'Rua Sara, 82': { lat: -22.9008919, lng: -43.2041747 },
+  'Rua Luís de Camões 75': { lat: -22.9055693, lng: -43.1822654 },
+  'Rua Sarah, 34': { lat: -22.9013783, lng: -43.2044414 }, // corrigido: célula com lat/lng corrompida pela planilha ("-229.013.783"), caiu no geocoding automático e resolveu em Nilópolis por engano
+  'Rua da Lapa 102': { lat: -22.9155886, lng: -43.1777324 }, // corrigido: geocodificação automática (com o sufixo "Centro" na busca) resolvia no Centro Histórico de Paraty, não no Centro do Rio — "Centro" bateu com o nome do bairro de lá
+  'Av. Gomes Freire, 33': { lat: -22.9116751, lng: -43.1835037 }, // Ateliê 2050 LAPA — endereço novo, geocodado (trecho da Av. Gomes Freire na Lapa)
+  'Rua Conde de Lages ,27': { lat: -22.9172024, lng: -43.1777996 }, // mesma coordenada de "Rua Conde de Lages 27" — variação de formatação na planilha (vírgula antes do número)
+  'Rua do Russel, 300 Edificio Lage': { lat: -22.9233172, lng: -43.1728138 }, // mesma coordenada de "Rua do Russel, 300" — erro de digitação na planilha juntou o nome do prédio (deveria estar em Local/Coletivo) ao endereço
+  'Av. Mem de Sá, 33': { lat: -22.9106465, lng: -43.1842689 }, // 2050 LAPA — célula de lat/lng corrompida pela planilha, geocodado e confirmado
+  'Rua Miguel Couto, 98': { lat: -22.900923, lng: -43.180354 }, // corrigido: célula corrompida pela planilha ("-22.900.923"/"-43.180.354")
+  'Rua do Senado 338': { lat: -22.9116961314177, lng: -43.1926349617462 }, // corrigido: célula bem corrompida pela planilha ("-22.911.696.131.417.700")
+  'Rua Camerino, 57': { lat: -22.9007393, lng: -43.1862836 }, // mesma coordenada do vizinho já curado "Rua Camerino, 59"
+  'R. Carlos Sampaio, 47': { lat: -22.9131142, lng: -43.1882705 }, // geocodado — confiança média, 2 candidatos ~250m diferentes dentro do Centro
+  'Avenida Beira Mar 262': { lat: -22.910610, lng: -43.170899 }, // corrigido: reclamação de morador (pino parecia ficar antes do 216, deveria vir depois) — interpolado a partir de números de porta REAIS mapeados no OpenStreetMap na mesma via (216, confirmado certo, e 280), não geocodificação de texto livre
+  'Rua México 164': { lat: -22.9071644, lng: -43.1757713 },
+  'Rua México 31': { lat: -22.9114856, lng: -43.1743552 },
+  'Rua Pedro Ernesto 56': { lat: -22.8960326, lng: -43.1936254 },
+  'Rua Pedro Ernesto 56 - Gamboa': { lat: -22.8961902, lng: -43.1935285 },
+  'Rua Teixeira de Freitas 5': { lat: -22.914568, lng: -43.176575 },
+  'Rua Uruguaiana 10': { lat: -22.9061872, lng: -43.1785202 },
+  'Rua Álvaro Alvim 21, 18º andar': { lat: -22.9115713, lng: -43.1761788 },
+  'Travessa do Paço 23': { lat: -22.904291, lng: -43.1733626 },
+};
+
 // artistas colando o link de "visualizar" do Google Drive (drive.google.com/
 // file/d/ID/view) em vez de um link de imagem direto — isso não é uma
 // imagem, é uma página HTML, então <img>/background-image nunca carrega.
@@ -741,6 +901,9 @@ async function loadLocationsFromSheet(){
     const instagram = get(row, 'Instagram').replace(/^@/, '');
     const foto = resolveDrivePhotoURL(get(row, 'Foto do trabalho (URL)'));
     const bio = get(row, 'Mini bio (1 parágrafo curto)');
+    // aceita os dois nomes de coluna: 'Sala' é o nome novo (o Eduardo vai
+    // renomear a coluna na planilha), 'Observações' é o nome antigo — assim
+    // funciona não importa a ordem em que a coluna é renomeada de verdade
     const obs = get(row, 'Sala') || get(row, 'Observações');
     const latRaw = get(row, 'Latitude');
     const lngRaw = get(row, 'Longitude');
@@ -752,8 +915,8 @@ async function loadLocationsFromSheet(){
       locMap[key] = {
         id: 'loc' + order.length,
         local, endereco,
-        lat: parseCoord(latRaw, -90, 90),
-        lng: parseCoord(lngRaw, -180, 180),
+        lat: CURATED_COORDS[endereco] ? CURATED_COORDS[endereco].lat : parseCoord(latRaw, -90, 90),
+        lng: CURATED_COORDS[endereco] ? CURATED_COORDS[endereco].lng : parseCoord(lngRaw, -180, 180),
         artistas: []
       };
       order.push(key);
@@ -792,17 +955,26 @@ function pinLabel(loc){
   return n ? String(n).padStart(2, '0') : '?';
 }
 
+// pin verde quando o espaço tem pelo menos um artista presente — no dia
+// de hoje especificamente, se hoje for 18 ou 19/09 (horário do Rio); em
+// qualquer um dos dois dias, se alguém abrir o site fora dessa janela
+// (senão todo pino apareceria preto o resto do ano)
+function isLocationOpenNow(loc){
+  const now = window.RIO_NOW;
+  if (now && now.isEventDay){
+    if (now.day === '18') return loc.artistas.some(a => a.dia18);
+    if (now.day === '19') return loc.artistas.some(a => a.dia19);
+  }
+  return loc.artistas.some(a => a.dia18 || a.dia19);
+}
+
 // ---------------- map (isolated in try/catch so a load failure doesn't break the rest) ----------------
 let map = null;
-// true assim que o usuário arrasta/dá zoom de verdade no mapa — usado pra
-// saber se ainda é seguro reenquadrar sozinho quando coordenadas chegam
-// atrasadas (ver resolveMissingCoordinates)
-let userMovedMap = false;
 const markers = {};
-function makePinEl(label, active){
+function makePinEl(label, active, aberto){
   const el = document.createElement('div');
   el.className = 'pin-hit';
-  el.innerHTML = `<div class="pin${active?' active':''}">${label}</div>`;
+  el.innerHTML = `<div class="pin${active?' active':''} ${aberto?'aberto':'fechado'}">${label}</div>`;
   return el;
 }
 
@@ -875,8 +1047,20 @@ function syncAllMarkers(){
     if (markers[loc.id]){
       markers[loc.id].setLngLat(pos);
     } else {
-      const el = makePinEl(pinLabel(loc), false);
-      el.addEventListener('click', () => { focusMapOnLocation(loc); openDrawer(loc.id); });
+      const el = makePinEl(pinLabel(loc), false, isLocationOpenNow(loc));
+      el.addEventListener('click', () => {
+        // evento no Google Analytics (gtag já configurado no <head>) — dá
+        // pra ver no GA4 quantos cliques cada ponto do mapa recebeu,
+        // filtrando por pin_numero/endereco/local
+        if (typeof gtag === 'function'){
+          gtag('event', 'map_pin_click', {
+            pin_numero: pinLabel(loc),
+            endereco: loc.endereco,
+            local: loc.local || ''
+          });
+        }
+        focusMapOnLocation(loc); openDrawer(loc.id);
+      });
       const marker = new maplibregl.Marker({ element: el, anchor:'center' }).setLngLat(pos).addTo(map);
       markers[loc.id] = marker;
     }
@@ -916,23 +1100,14 @@ function addStationMarkers(){
   });
 }
 
-// customiza cores camada por camada — água quase branca, resto em tons de
-// cinza — só é possível porque o MapLibre é vetorial (cada feição chega
-// com seu próprio tipo/nome, ao contrário do tile raster, que a gente só
-// via como pixels prontos e tinha que filtrar por aproximação). Estética
-// "xerox de linha": preenchimentos claros/quase brancos, ruas brancas se
-// destacando do cinza dos quarteirões, contorno de prédio invisível.
+// customiza cores camada por camada — só é possível porque o MapLibre é
+// vetorial (cada feição chega com seu próprio tipo/nome, ao contrário do
+// tile raster, que a gente só via como pixels prontos e tinha que filtrar
+// por aproximação). Fixo — modo noturno foi removido, sempre claro.
 const MONO_COLORS = {
-  background: '#d4d4d4',    // cinza claro dos quarteirões (um pouco mais escuro)
-  water: '#e8e8e8',         // quase branco, só pra diferenciar da terra (um pouco mais escuro)
-  landuse: '#d4d4d4',       // mesmo cinza dos quarteirões
-  building: '#d4d4d4',      // preenchimento igual ao quarteirão — prédio não se destaca
-  buildingOutline: '#d4d4d4', // igual ao preenchimento — contorno some de vez
-  road: '#e6e6e6',          // cinza claro (não mais branco), se destacando do cinza dos quarteirões
-  roadCasing: '#e6e6e6',
-  boundary: '#cccccc',
-  text: '#111111',
-  textHalo: '#ffffff'
+  background: '#CACACC', water: '#D4D4D6', landuse: '#CACACC', building: '#CACACC',
+  buildingOutline: '#CACACC', road: '#D9D9DB', roadCasing: '#D9D9DB',
+  boundary: '#B2B2B3', text: '#222222', textHalo: '#D9D9DB'
 };
 function applyMonochromeStyle(){
   const layers = map.getStyle().layers || [];
@@ -957,8 +1132,25 @@ function applyMonochromeStyle(){
       } else if (layer.type === 'background'){
         map.setPaintProperty(layer.id, 'background-color', MONO_COLORS.background);
       } else if (layer.type === 'fill'){
+        // camadas com "fill-pattern" (ex: hachurado de área de pedestre,
+        // zona úmida) pintam uma textura de sprite por cima — não dá pra
+        // recolorir com fill-color, então em vez de deixar o hachurado
+        // sempre branco/cinza aparecendo por cima de qualquer paleta, some
+        // com a camada inteira
+        if (map.getPaintProperty(layer.id, 'fill-pattern')){
+          map.setLayoutProperty(layer.id, 'visibility', 'none');
+          return;
+        }
         const color = isWater ? MONO_COLORS.water : (isBuilding ? MONO_COLORS.building : MONO_COLORS.landuse);
         map.setPaintProperty(layer.id, 'fill-color', color);
+        // algumas camadas de preenchimento (prédio, parque) trazem um
+        // "fill-outline-color" próprio no estilo-base, fixo, sem ligação
+        // com fill-color — sem isso, cada prédio ficava com um contorno
+        // claro/esbranquiçado por cima de qualquer paleta. Iguala ao
+        // preenchimento pra ficar invisível, como o resto do "xerox".
+        if (map.getPaintProperty(layer.id, 'fill-outline-color') !== undefined){
+          map.setPaintProperty(layer.id, 'fill-outline-color', color);
+        }
       } else if (layer.type === 'line'){
         let color = MONO_COLORS.landuse; // linhas genéricas (contorno de parque etc.)
         if (isWater) color = MONO_COLORS.water;
@@ -1003,13 +1195,9 @@ function applyMonochromeStyle(){
   }
 }
 
-// enquadramento inicial do mapa: calcula a partir dos pontos reais. TESTE2:
-// padding de cima reduzido de 220 pra 90 — o valor antigo reservava
-// "campo livre" pro hero-title grande que existia no topo da página; isso
-// foi substituído pela marquee, bem mais baixa, então não precisa mais de
-// tanto espaço — libera a área de cima, trazendo o enquadramento (e a
-// cobrinha nova, que usa a posição real desses mesmos pontos) mais pra
-// cima da tela.
+// enquadramento inicial do mapa: calcula a partir dos pontos reais, com
+// padding maior em cima — reserva "campo livre" pro hero title grande sem
+// os pins ficarem embaixo dele
 function frameMapToPoints(){
   const withCoords = LOCATIONS.filter(l => l.lat != null && l.lng != null);
   if (withCoords.length < 2){
@@ -1019,12 +1207,10 @@ function frameMapToPoints(){
   }
   const lats = withCoords.map(l => l.lat), lngs = withCoords.map(l => l.lng);
   const bounds = [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]];
-  // TESTE2: padding pequeno de propósito — fitBounds já garante que todos
-  // os pontos ficam DENTRO dessa margem (nunca corta ninguém), e quanto
-  // menor a margem, mais zoom ele usa pra preencher a tela. Tentar dar
-  // zoom DEPOIS do fitBounds (map.setZoom) não funciona: zoom em torno do
-  // centro empurra os pontos das bordas pra fora da tela, cortando pins.
-  map.fitBounds(bounds, { padding: { top:60, left:20, right:20, bottom:70 }, duration:0 });
+  // top:220 era pra não cobrir o hero-title grande de antes, que ocupava o
+  // topo da tela — foi substituído pela marquee, bem mais baixa (~58px),
+  // então não precisa mais de tanto respiro ali
+  map.fitBounds(bounds, { padding: { top:90, left:30, right:30, bottom:50 }, duration:0 });
 }
 
 /* ============================================================
@@ -1051,11 +1237,14 @@ let heroSnakeLastTs = null;
 let heroSnakeActive = false;
 const HERO_SNAKE_LEG_DURATION = 0.32; // s por trecho, igual ao circuito vivo
 const HERO_SNAKE_ERASE_DURATION = 3;  // s pra apagar tudo de uma vez
-// espessura do traço como fração do menor lado da tela — TESTE2: não
-// estoura mais (ver buildHeroSnakeLegs), então esse fator é bem menor que
-// o da versão full-bleed original
-const HERO_SNAKE_WIDTH_RATIO = 29/1000;
-let heroSnakeWidth = 20; // recalculado em buildHeroSnakeLegs() a cada ciclo
+// a marca inteira cresce como uma unidade só (espaçamento entre pontos E
+// espessura do traço, juntos) — em vez de espessura fixa em pixels, a
+// largura é sempre 3% da caixa (mesma proporção MARK_WIDTH/MAP_BOX do
+// gerador-video.html: 30/1000), multiplicada pelo mesmo fator de
+// crescimento que estoura o espalhamento pra fora da tela
+const HERO_SNAKE_WIDTH_RATIO = 40/1000;
+const HERO_SNAKE_GROW = 5.5; // fator único de crescimento: espalhamento + espessura
+let heroSnakeWidth = 46; // recalculado em buildHeroSnakeLegs() a cada ciclo
 
 function heroEaseOutSnap(t){ return t >= 1 ? 1 : 1 - Math.pow(2, -10*t); }
 
@@ -1123,139 +1312,61 @@ function resizeHeroSnakeCanvas(){
   heroSnakeCanvas.width = window.innerWidth * dpr;
   heroSnakeCanvas.height = window.innerHeight * dpr;
   heroSnakeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  updateMarqueeWallLayout();
 }
 
-// ---------------- TESTE3: parede de marquees desenhada no canvas ----------------
-// mix-blend-mode:difference não funciona de forma confiável nesse contexto
-// (canvas WebGL do mapa por baixo quebra a composição) — então o "negativo"
-// onde a cobrinha cruza o texto usa a técnica de verdade do
-// gerador-video.html: um canvas auxiliar recebe o texto preenchido na cor
-// do fundo do poster, depois um destination-in com o próprio traço (só a
-// parte JÁ VISÍVEL da cobrinha nesse instante) apaga tudo, exceto onde o
-// traço passa — o resultado (só as letras "sob" o traço, na cor do fundo)
-// é desenhado por cima de tudo, criando o efeito de recorte/negativo.
-// Em vez de um título estático de 2 linhas (teste2), o fundo inteiro vira
-// N faixas de texto corrido, cada uma ocupando 1/N da altura da tela (soma
-// das faixas = altura total), alternando direção esquerda/direita por linha.
-const HERO_TITLE_BG = '#d8d8d6'; // mesma cor do .hero-splash-bg
-const HERO_MARQUEE_ROWS = 4;
-const HERO_MARQUEE_SPEED = 70; // px/s
-const HERO_MARQUEE_FONT_SANS = `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`;
-const HERO_MARQUEE_FONT_SERIF = `'Instrument Serif', Georgia, 'Iowan Old Style', 'Times New Roman', ui-serif, serif`;
-let heroMarqueeRowHeight = 0;
-let heroMarqueeBaseSize = 0; // tamanho dos itens sans (mesma escala do .marquee-item real)
-let heroMarqueeDateSize = 0; // itens serifados (data/contagem) — 2.2/1.75 maior, igual ao .marquee-date real
-let heroMarqueeGap = 0;
-let heroMarqueeSegments = [];
-let heroMarqueeUnitWidth = 0;
-let heroMarqueeElapsed = 0;
-
-// mesmos pedaços/estilos do .event-marquee real (setupMarquee) — só maiores:
-// rótulo sans maiúsculo, "Ateliês abertos" + data serifada em itálico,
-// "Edição 01" sans em caixa normal, contagem serifada em caixa normal
-function heroMarqueeBuildSegments(){
-  const numAddresses = LOCATIONS.length;
-  const numArtists = LOCATIONS.reduce((sum, l) => sum + l.artistas.length, 0);
-  const segs = [
-    { text: 'CIRCUITO DE ATELIÊS DO CENTRO', font: HERO_MARQUEE_FONT_SANS, size: heroMarqueeBaseSize, weight: 350, italic: false },
-    { text: 'Ateliês abertos ', font: HERO_MARQUEE_FONT_SERIF, size: heroMarqueeDateSize, weight: 400, italic: false },
-    { text: '18 – 19 de Setembro', font: HERO_MARQUEE_FONT_SERIF, size: heroMarqueeDateSize, weight: 400, italic: true },
-    { text: 'Edição 01', font: HERO_MARQUEE_FONT_SANS, size: heroMarqueeBaseSize, weight: 400, italic: false },
-  ];
-  if (numAddresses > 0){
-    segs.push({ text: `${numAddresses} Endereços - ${numArtists} Artistas`, font: HERO_MARQUEE_FONT_SERIF, size: heroMarqueeDateSize, weight: 400, italic: false });
-  }
-  return segs;
+// reenquadramento artístico (mesmo princípio do "circuito vivo" do
+// gerador-video.html) — ignora a escala/distância geográfica real e encaixa
+// o conjunto de pontos inteiro dentro de uma caixa alvo, preservando as
+// posições RELATIVAS entre eles (não randomiza, só escala+centraliza)
+function heroComputeFitTransform(points, box, fillFraction){
+  const xs = points.map(p=>p.x), ys = points.map(p=>p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  const w = (maxX-minX) || 1, h = (maxY-minY) || 1;
+  const scale = Math.min(box.w*fillFraction/w, box.h*fillFraction/h);
+  // centraliza pelo CENTROIDE (média de todos os pontos), não pelo meio
+  // da bounding box (min+max)/2 — um único ponto bem distante (ex: pin 16
+  // em Gamboa) desloca o meio da bounding box pra longe de onde a maioria
+  // dos pontos realmente está; o centroide segue o aglomerado denso
+  const cx = xs.reduce((s,v)=>s+v,0) / xs.length;
+  const cy = ys.reduce((s,v)=>s+v,0) / ys.length;
+  const boxCx = box.x + box.w/2, boxCy = box.y + box.h/2;
+  return { scale, cx, cy, boxCx, boxCy };
 }
-function heroMarqueeFontString(seg){
-  return `${seg.italic ? 'italic ' : ''}${seg.weight} ${seg.size}px ${seg.font}`;
-}
-function updateMarqueeWallLayout(){
-  if (!heroSnakeCtx) return;
-  heroMarqueeRowHeight = window.innerHeight / HERO_MARQUEE_ROWS;
-  heroMarqueeBaseSize = heroMarqueeRowHeight * 0.98;
-  heroMarqueeDateSize = heroMarqueeBaseSize * (2.2/1.75); // mesma proporção do CSS real
-  heroMarqueeGap = heroMarqueeBaseSize * 0.5; // equivalente ao padding:0 0.3em de cada .marquee-item
-  heroMarqueeSegments = heroMarqueeBuildSegments();
-  let w = 0;
-  heroMarqueeSegments.forEach(seg => {
-    heroSnakeCtx.font = heroMarqueeFontString(seg);
-    w += heroSnakeCtx.measureText(seg.text).width + heroMarqueeGap;
-  });
-  heroMarqueeUnitWidth = w || 1;
-}
-// desenha as N faixas tiladas horizontalmente (uma repetição dos segmentos
-// atrás da outra, com wraparound contínuo pra cobrir a tela inteira) — usada
-// tanto pra camada visível (ink) quanto pro canvas auxiliar do negativo,
-// garantindo que as duas fiquem sempre alinhadas pixel a pixel
-function drawMarqueeWallRows(ctx){
-  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  const vw = window.innerWidth;
-  for (let row = 0; row < HERO_MARQUEE_ROWS; row++){
-    const dir = row % 2 === 0 ? -1 : 1; // linhas pares correm pra esquerda, ímpares pra direita
-    const y = heroMarqueeRowHeight * row + heroMarqueeRowHeight / 2;
-    const rawOffset = (heroMarqueeElapsed * HERO_MARQUEE_SPEED * dir) % heroMarqueeUnitWidth;
-    const baseOffset = rawOffset > 0 ? rawOffset - heroMarqueeUnitWidth : rawOffset;
-    for (let tileStart = baseOffset; tileStart < vw; tileStart += heroMarqueeUnitWidth){
-      let x = tileStart;
-      heroMarqueeSegments.forEach(seg => {
-        ctx.font = heroMarqueeFontString(seg);
-        ctx.fillText(seg.text, x, y);
-        x += ctx.measureText(seg.text).width + heroMarqueeGap;
-      });
-    }
-  }
-}
-function drawHeroTitleLayer(){
-  const ctx = heroSnakeCtx;
-  ctx.fillStyle = '#111111';
-  drawMarqueeWallRows(ctx);
-}
-function flattenHeroSnakeLegs(legs){
-  const out = [];
-  legs.forEach(leg => { if (leg.length) out.push(...(out.length ? leg.slice(1) : leg)); });
-  return out;
-}
-function applyHeroTitleNegativeMask(visiblePoints){
-  if (!visiblePoints || visiblePoints.length < 2) return;
-  // canvas auxiliar precisa da mesma resolução (dpr) do canvas principal —
-  // senão o drawImage no final estica um bitmap de baixa resolução, deixando
-  // o texto "negativo" borrado em telas retina
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const off = document.createElement('canvas');
-  off.width = window.innerWidth * dpr; off.height = window.innerHeight * dpr;
-  const octx = off.getContext('2d');
-  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  octx.fillStyle = HERO_TITLE_BG;
-  drawMarqueeWallRows(octx);
-  octx.globalCompositeOperation = 'destination-in';
-  octx.lineWidth = heroSnakeWidth;
-  octx.lineCap = 'round';
-  octx.lineJoin = 'round';
-  octx.strokeStyle = '#000';
-  octx.beginPath();
-  visiblePoints.forEach((p,i) => { if (i===0) octx.moveTo(p.x,p.y); else octx.lineTo(p.x,p.y); });
-  octx.stroke();
-  heroSnakeCtx.drawImage(off, 0, 0, window.innerWidth, window.innerHeight);
+function heroApplyFitTransform(points, t){
+  return points.map(p => ({ x: t.boxCx + (p.x-t.cx)*t.scale, y: t.boxCy + (p.y-t.cy)*t.scale }));
 }
 
-// TESTE2: usa a posição de tela REAL de cada endereço (projetando pela
-// mesma instância do mapa exibida) SEM reenquadrar/escalar pra nenhuma
-// caixa artificial — nem centralizar, nem ampliar. É a mesma projeção que
-// o mapa real usa (map.project), no zoom/posição em que ele já está
-// enquadrado (ver frameMapToPoints, que dá fitBounds em todos os pontos
-// com padding — por isso a marca já sai inteira dentro da tela, sem
-// precisar forçar). Assim, quando o fundo cinza do "poster" some, a marca
-// já está exatamente onde os pins reais estão — dá pra "entender de onde
-// veio o desenho" ao interagir com o site.
+// pega a posição de tela REAL de cada endereço (projetando pela mesma
+// instância do mapa exibida) só como ponto de partida — o pin 16 (Gamboa)
+// é isolado dos demais, então usar a posição geográfica de verdade puxava
+// a cobrinha inteira até lá, deixando só uma pontinha visível na tela. Em
+// vez disso, reenquadra tudo numa caixa alinhada à direita da tela.
 function buildHeroSnakeLegs(){
   if (!map) return false;
-  const pts = LOCATIONS
+  const rawPts = LOCATIONS
     .filter(l => l.lat != null && l.lng != null)
     .map(l => map.project([l.lng, l.lat]));
-  if (pts.length < 2) return false;
-  heroSnakeWidth = Math.min(window.innerWidth, window.innerHeight) * HERO_SNAKE_WIDTH_RATIO;
+  if (rawPts.length < 2) return false;
+  // no mobile a caixa ocupa quase a tela toda (menos margem reservada à
+  // esquerda) — no desktop tem mais texto/UI disputando espaço, então
+  // mantém a caixa mais estreita, alinhada à direita
+  const isMobileHero = window.innerWidth <= 780;
+  const box = {
+    x: window.innerWidth * (isMobileHero ? 0.06 : 0.30),
+    y: window.innerHeight * 0.02,
+    w: window.innerWidth * (isMobileHero ? 0.92 : 0.68),
+    h: window.innerHeight * 0.96
+  };
+  // fillFraction > 1 de propósito: estoura pra fora da caixa (e da própria
+  // tela, já que o canvas corta tudo que passa da borda) — "gigante,
+  // sangrando na tela", não só preenchendo a metade direita direitinho.
+  // 0.82 é o fillFraction base (mesmo do "troca de marcas" do gerador de
+  // vídeo) multiplicado pelo fator de crescimento — espessura do traço
+  // escala junto, como a mesma marca só que ampliada como um todo.
+  const fit = heroComputeFitTransform(rawPts, box, 0.82 * HERO_SNAKE_GROW);
+  heroSnakeWidth = Math.min(box.w, box.h) * HERO_SNAKE_WIDTH_RATIO * HERO_SNAKE_GROW;
+  const pts = heroApplyFitTransform(rawPts, fit);
   const order = [...pts].sort(() => Math.random()-0.5);
   heroSnakeLegs = [];
   for (let i = 1; i < order.length; i++) heroSnakeLegs.push(heroBuildLegPath(order[i-1], order[i]));
@@ -1308,7 +1419,10 @@ function heroStrokeLegsInRange(dStart, dEnd){
       if (sub.length >= 2){
         const a = leg[0], b = leg[leg.length-1];
         const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-        grad.addColorStop(0, '#0a0a0a');
+        // nos dias do evento, a ponta escura vira verde-limão (mesmo tom
+        // dos pins/legenda) — só isso muda; a ponta clara e o marquee
+        // continuam exatamente como sempre, sem cor nenhuma
+        grad.addColorStop(0, window.RIO_NOW.isEventDay ? '#39FF14' : '#0a0a0a');
         grad.addColorStop(1, '#d8d8d6');
         ctx.lineWidth = heroSnakeWidth;
         ctx.lineCap = 'round';
@@ -1328,15 +1442,6 @@ function drawHeroSnakeFrame(){
   const dStart = heroSnakePhase === 'erasing' ? heroSnakeErase : 0;
   const dEnd = heroSnakePhase === 'erasing' ? heroSnakeTotal : heroSnakeProgress;
   heroStrokeLegsInRange(dStart, dEnd);
-  // TESTE2: título só desenhado enquanto o "poster" ainda tá de pé —
-  // depois do shrink a marca some (stopHeroSnake), então isso nem chega a
-  // rodar de novo
-  if (!heroShrunk){
-    drawHeroTitleLayer();
-    const flat = flattenHeroSnakeLegs(heroSnakeLegs);
-    const visible = heroExtractRange(flat, dStart, dEnd);
-    applyHeroTitleNegativeMask(visible);
-  }
 }
 
 function heroSnakeLoop(ts){
@@ -1345,7 +1450,6 @@ function heroSnakeLoop(ts){
   if (heroSnakeLastTs == null) heroSnakeLastTs = ts;
   const dt = Math.min(0.1, (ts - heroSnakeLastTs) / 1000);
   heroSnakeLastTs = ts;
-  if (!heroShrunk) heroMarqueeElapsed += dt;
 
   if (heroSnakePhase === 'drawing'){
     const { dist, finished } = heroSnakeAdvanceLegs(dt);
@@ -1375,11 +1479,6 @@ function stopHeroSnake(){
   if (heroSnakeRafId){ cancelAnimationFrame(heroSnakeRafId); heroSnakeRafId = null; }
 }
 
-// TESTE2: a marca do "poster" (estágio inicial) não é mais desenhada
-// separadamente — é a própria .hero-snake-canvas de sempre (mesma
-// posição/animação), só com um fundo cinza opaco atrás dela
-// (.hero-splash-bg) escondendo o mapa/pins reais.
-
 function initMap(){
   try{
     if (typeof maplibregl === 'undefined') throw new Error('MapLibre não carregou');
@@ -1396,11 +1495,6 @@ function initMap(){
     });
     map.touchZoomRotate.disableRotation();
     map.on('zoom', repositionClusteredMarkers);
-    // marca só como "usuário mexeu no mapa" quando o evento tem originalEvent
-    // (gesto real) — fitBounds/setCenter/setZoom programáticos não disparam
-    // isso, então dá pra saber quando é seguro reenquadrar sozinho depois
-    map.on('dragstart', (e) => { if (e.originalEvent) userMovedMap = true; });
-    map.on('zoomstart', (e) => { if (e.originalEvent) userMovedMap = true; });
 
     // pilha de controles no canto empilha em ordem INVERSA à que são
     // adicionados (o último addControl fica visualmente no topo) — pra
@@ -1438,7 +1532,7 @@ function initMap(){
       syncAllMarkers();
       addStationMarkers();
       locateUserAutomatically();
-      if (!heroShrunk) startHeroSnake();
+      if (!heroShrunk) startHeroSnake(); // TESTE: cobrinha atrás do overlay vermelho
     });
 
     // Duplo-toque pra dar zoom: escuta touchstart/touchend crus, direto no
@@ -1634,9 +1728,6 @@ async function resolveMissingCoordinates(){
       loc.lng = coords.lng;
       syncAllMarkers(); // recalcula sobreposições — um novo ponto pode colidir com um já existente
       renderRows(); // atualiza a lista, tirando o endereço do estado "pendente"
-      // reenquadra só se o usuário ainda não mexeu no mapa por conta própria —
-      // senão puxaria a câmera de volta no meio de uma exploração dele
-      if (!userMovedMap) frameMapToPoints();
     }
     // pequena pausa entre chamadas por educação com o serviço gratuito
     await new Promise(r => setTimeout(r, 1100));
@@ -1851,20 +1942,13 @@ function shrinkHero(e){
   heroShrunk = true;
   document.getElementById('map-dim').classList.add('hidden');
   // a marca (cobrona) some, e para de animar (sem gasto de CPU desenhando
-  // algo que não aparece mais)
+  // algo que não aparece mais) — a marquee do topo (.event-marquee)
+  // continua visível/rodando normalmente, só troca de cinza chapado+preto
+  // pro degradê+branco de sempre (ver .interacted no CSS)
   const snakeCanvas = document.getElementById('hero-snake-canvas');
   if (snakeCanvas) snakeCanvas.classList.add('hidden');
+  document.querySelector('.event-marquee').classList.add('interacted');
   stopHeroSnake();
-  // TESTE3: fundo cinza (e a parede de marquees desenhada nele) some junto
-  // com a marca — como ela nunca foi reenquadrada, o que se via atrás do
-  // cinza já batia com o mapa real; some tudo junto, sem salto
-  const splashBg = document.getElementById('hero-splash-bg');
-  if (splashBg) splashBg.classList.add('hidden');
-  // TESTE2: marquee do topo e toggle mapa/lista/sobre ficavam escondidos
-  // atrás do poster (ver .revealed no CSS) — só aparecem agora, junto com
-  // o resto do mapa
-  document.querySelector('.event-marquee').classList.add('revealed');
-  document.querySelector('.top-actions').classList.add('revealed');
   document.removeEventListener('pointerdown', shrinkHero);
   document.removeEventListener('wheel', shrinkHero);
   document.removeEventListener('keydown', shrinkHero);
@@ -1960,7 +2044,18 @@ function renderRowsByArtista(){
       <span class="row-sub">${entry.loc.local || entry.loc.endereco}</span>
     `;
     if (entry.foto) btn.querySelector('.row-photo').style.backgroundImage = `url('${entry.foto}')`;
-    btn.addEventListener('click', () => goToLocation(entry.loc));
+    btn.addEventListener('click', () => {
+      // mesmo evento do clique nos pins (ver map_pin_click) — dá pra ver
+      // no GA4 quais artistas recebem mais cliques na lista "por artista"
+      if (typeof gtag === 'function'){
+        gtag('event', 'artist_row_click', {
+          artista: entry.nome,
+          endereco: entry.loc.endereco,
+          local: entry.loc.local || ''
+        });
+      }
+      goToLocation(entry.loc);
+    });
     rowsEl.appendChild(btn);
   });
 }

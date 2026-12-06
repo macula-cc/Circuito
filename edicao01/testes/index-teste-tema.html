@@ -2,6 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
+<!-- fora do Google por ora (versão antiga/de teste) -->
+<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no, address=no, email=no, date=no">
 <title>Circuito de Ateliês do Centro</title>
@@ -30,11 +32,16 @@
     --gray: #6b6b6b;
     --hover: #f0f0f0;
     --paper:#fff;
-    /* fundo do mapa: claro de dia, escuro a partir das 18h (horário do
-       Rio) — ver script no <head>, que sobrescreve isso cedo, antes do
-       body pintar. Só afeta o mapa; o resto do site (lista, sobre) nunca
-       muda de cor. */
-    --map-bg:#C8C8CA;
+    /* ---- vars extras, alimentadas pelo script de tema logo abaixo (ver
+       "tema aceso" no <head>) — valores aqui são só o fallback P&B padrão,
+       idênticos ao visual de sempre caso o script não rode por algum motivo */
+    --map-bg:#e9e9e9;
+    --marker-core:#171717;
+    --marker-text:#fff;
+    --marquee-idle-bg:#d8d8d6;
+    --marquee-idle-rgb:216,216,214;
+    --marquee-grad-start:#0a0a0a;
+    --photo-placeholder:#e4e4e4;
   }
   *{ box-sizing:border-box; }
   html, body{ height:100%; overflow:hidden; }
@@ -63,12 +70,11 @@
      JS), camada por camada, em vez de um filtro aproximado por cima do raster */
   .maplibregl-map{ background:var(--map-bg); font-family:var(--sans); }
 
-  /* cinza bem claro, levemente transparente (10%) — dá pra ver o mapa de
-     leve por baixo (ruas, quarteirões, pontos) em vez de esconder tudo.
-     Sem blur: o mapa aparece nítido, só suave. Não é branco puro — mesmo
-     tom do fundo inicial do .event-marquee, pra combinar as duas faixas.
+  /* mesmo cinza do "poster" (index-teste2), levemente transparente
+     (10%) — dá pra ver o mapa de leve por baixo (ruas, quarteirões, pontos)
+     em vez de esconder tudo. Sem blur: o mapa aparece nítido, só suave.
      Some no primeiro toque, junto com a marca. */
-  .map-dim{ position:absolute; inset:0; z-index:150; background:rgba(216,216,214,0.90);
+  .map-dim{ position:absolute; inset:0; z-index:150; background:rgba(var(--marquee-idle-rgb),0.90);
             pointer-events:none; transition:opacity 0.6s ease; }
   .map-dim.hidden{ opacity:0; }
 
@@ -93,42 +99,32 @@
      faixa full-bleed no topo com o nome/data/edição se repetindo em
      scroll horizontal contínuo — substitui o hero-title grande centralizado
      usado antes. Fundo em degradê preto->cinza bem claro (nunca chega no
-     branco puro na PONTA CLARA DO DEGRADÊ, senão o texto branco sumiria
-     de vez ali) FIXO na faixa (não anda junto com o texto). Texto branco
-     sólido nesse estado (fora dos dias do evento), sem mix-blend-mode nem
-     mask-image — as duas técnicas testadas pra inverter a cor
-     automaticamente deixavam o texto com aliasing pior (percebido como
-     "pixelado", sobretudo em telas retina); cor sólida lisa garante a
+     branco puro, senão o texto branco sumiria de vez na ponta clara) FIXO
+     na faixa (não anda junto com o texto). Texto sempre branco sólido, sem
+     mix-blend-mode nem mask-image — as duas técnicas testadas pra inverter
+     a cor automaticamente deixavam o texto com aliasing pior (percebido
+     como "pixelado", sobretudo em telas retina); cor sólida lisa garante a
      mesma qualidade de renderização do resto do site.
      Antes da 1ª interação, fundo cinza chapado (mesmo tom do .map-dim, sem
-     transparência) com texto preto, sempre — nos dias do evento ou não.
-     Só depois que a marca some (shrinkHero) e vira o degradê (.interacted)
-     é que muda: nos dias do evento a ponta escura vira verde-limão (mesmo
-     tom dos pins/cobrinha) em vez de preto — e o texto continua PRETO
-     também (não branco, que sumiria em cima do verde); fora do evento
-     continua o degradê preto->cinza de sempre, com texto branco de sempre
-     (branco não sumiria ali, é só o verde que exigia trocar o texto). */
+     transparência) com texto preto, combinando com o overlay por baixo da
+     marca; depois que a marca some (shrinkHero), volta pro degradê
+     preto->cinza com texto branco de sempre (.interacted). */
   .event-marquee{ position:absolute; top:0; left:0; right:0; z-index:220;
                    padding:6px 0; overflow:hidden; isolation:isolate;
-                   background:#d8d8d6; }
-  .event-marquee.interacted{ background:linear-gradient(to right, #050505, #d8d8d6); }
-  html.evento-hoje .event-marquee.interacted{ background:linear-gradient(to right, #39FF14, #d8d8d6); }
+                   background:var(--marquee-idle-bg); }
+  .event-marquee.interacted{ background:linear-gradient(to right, var(--marquee-grad-start), var(--marquee-idle-bg)); }
   .marquee-layer{ display:flex; align-items:center; overflow:hidden; }
-  /* animation-play-state:paused até as fontes (Inter/Instrument Serif,
-     carregadas via <link> no <head>, font-display:swap) terminarem de
-     carregar de verdade — ver "fonts-ready" no JS. Sem isso, a rolagem
-     começa medindo a largura com a fonte de fallback do sistema; quando a
-     webfont troca no meio da animação, width:max-content reflui e muda a
-     largura do segmento em ~20% (medido), o que desloca o ponto onde
-     translateX(-50%) fecha o loop — trava/corta o texto visivelmente.
-     Mais comum no celular por causa de rede mais lenta/variável. */
   .marquee-track{ display:flex; align-items:baseline; width:max-content;
-                   white-space:nowrap; color:#111111; transition:color 0.6s ease;
-                   animation:marquee-scroll 180s linear infinite;
-                   animation-play-state:paused; }
-  html.fonts-ready .marquee-track{ animation-play-state:running; }
-  .event-marquee.interacted .marquee-track{ color:#fff; }
-  html.evento-hoje .event-marquee.interacted .marquee-track{ color:#111111; }
+                   white-space:nowrap; color:var(--ink); transition:color 0.6s ease;
+                   animation:marquee-scroll 180s linear infinite; }
+  .event-marquee.interacted .marquee-track{ color:var(--paper); }
+  /* só nos dias do evento (ver classe "tema-cor" no <html>, aplicada pelo
+     script de tema no <head>): texto do marquee sempre branco, literal,
+     independente da paleta sorteada — tanto no estado inicial quanto
+     depois de interagir. !important pra vencer a regra ".interacted" de
+     sempre, que é mais específica. O tema P&B de sempre NÃO usa essa
+     classe, então fica intocado. */
+  html.tema-cor .marquee-track{ color:#fff !important; }
   .marquee-seg{ display:flex; align-items:baseline; }
   /* mesma tipografia/peso do resto do site pra rótulo em caixa alta (ver
      .list-title/.about-title): sans 350, letter-spacing -0.025em */
@@ -144,32 +140,6 @@
   @media (max-width:640px){
     .marquee-item{ font-size:1.25rem; padding:0 0.25em; }
     .marquee-item.marquee-date{ font-size:1.55rem; }
-  }
-
-  /* ---------------- Legenda dos pins (aberto/fechado) ----------------
-     mesmo visual "vidro" do .switcher/.about-btn (fundo claro translúcido
-     + blur), pra garantir leitura em cima do mapa claro OU escuro — texto
-     sólido sempre funciona, ao contrário de branco/preto fixo que quebra
-     num dos dois modos. Bolinhas com o mesmo núcleo desfocado dos pins
-     (ver .pin::before), só menores. */
-  .map-legend{ position:absolute; top:66px; left:1rem; z-index:210;
-               display:flex; gap:0.7rem; align-items:center;
-               background:rgba(200,200,200,0.55); backdrop-filter:blur(18px) saturate(180%);
-               -webkit-backdrop-filter:blur(18px) saturate(180%);
-               border:1px solid rgba(255,255,255,0.4); border-radius:999px;
-               padding:0.35rem 0.7rem;
-               font-family:var(--sans-display); font-size:0.72rem; color:#111;
-               box-shadow:0 2px 10px rgba(0,0,0,0.08); }
-  .legend-item{ display:flex; align-items:center; gap:0.32rem; white-space:nowrap; }
-  .legend-dot{ width:10px; height:10px; border-radius:50%; position:relative; flex-shrink:0; }
-  .legend-dot::before{ content:''; position:absolute; inset:1px; border-radius:50%; filter:blur(1px); z-index:-1; }
-  .legend-dot.aberto::before{ background:#39FF14; }
-  .legend-dot.fechado::before{ background:#171717; }
-
-  @media (max-width:640px){
-    .map-legend{ top:52px; gap:0.5rem; padding:0.3rem 0.6rem; font-size:0.64rem; }
-    .legend-item{ gap:0.26rem; }
-    .legend-dot{ width:8px; height:8px; }
   }
 
   /* ---------------- View switcher (glass pill toggle) + about button ----------------
@@ -190,9 +160,9 @@
                      padding:0.55rem 0.9rem; min-height:38px; border-radius:999px; position:relative;
                      transition:color 0.2s ease; }
   .switcher button::before{ content:''; position:absolute; inset:2px; border-radius:999px;
-                             background:#171717; filter:blur(2px); z-index:-1;
+                             background:var(--marker-core); filter:blur(2px); z-index:-1;
                              opacity:0; transition:opacity 0.2s ease; }
-  .switcher button.active{ color:#fff; }
+  .switcher button.active{ color:var(--marker-text); }
   .switcher button.active::before{ opacity:1; }
   .switcher button:not(.active):hover{ background:rgba(255,255,255,0.35); }
 
@@ -220,9 +190,9 @@
                         padding:0.5rem 0.7rem; min-height:38px; border-radius:999px; position:relative;
                         transition:color 0.2s ease; }
   .sort-switch button::before{ content:''; position:absolute; inset:2px; border-radius:999px;
-                                background:#171717; filter:blur(2px); z-index:-1;
+                                background:var(--marker-core); filter:blur(2px); z-index:-1;
                                 opacity:0; transition:opacity 0.2s ease; }
-  .sort-switch button.active{ color:#fff; }
+  .sort-switch button.active{ color:var(--marker-text); }
   .sort-switch button.active::before{ opacity:1; }
   .sort-switch button:not(.active):hover{ background:rgba(255,255,255,0.35); }
 
@@ -247,21 +217,13 @@
      no hover/active. */
   .pin{ width:24px; height:24px; border-radius:50%; position:relative;
         display:flex; align-items:center; justify-content:center;
-        font-family:var(--mono); font-size:0.6rem; font-weight:500; letter-spacing:0.01em;
+        font-family:var(--mono); font-size:0.6rem; font-weight:500; color:var(--marker-text); letter-spacing:0.01em;
         transition:transform 0.18s cubic-bezier(.4,0,.2,1), box-shadow 0.18s ease;
         transform:scale(1); }
   .pin::before{ content:''; position:absolute; inset:2px; border-radius:50%;
-                filter:blur(2px); z-index:-1; }
+                background:var(--marker-core); filter:blur(2px); z-index:-1; }
   .pin-hit:hover .pin, .pin-hit:active .pin{ transform:scale(1.18); box-shadow:0 4px 16px rgba(0,0,0,0.35); }
   .pin.active{ transform:scale(1.18); box-shadow:0 0 0 3px rgba(0,0,0,0.18); }
-  /* cor com significado (ver .day-pill), não decorativa: verde quando o
-     espaço tem pelo menos um artista presente (hoje, se for dia 18 ou 19;
-     em qualquer um dos dois dias fora dessa janela — ver isLocationOpenNow,
-     JS), preto quando não. */
-  .pin.fechado::before{ background:#171717; }
-  .pin.fechado{ color:#fff; }
-  .pin.aberto::before{ background:#39FF14; }
-  .pin.aberto{ color:#173318; }
 
   /* transit stations (metrô/VLT): blue circular badge with letter — click
      to see the name and type in a popup. Two distinct blue tones (not a
@@ -348,7 +310,7 @@
      endereço" — um espaço pode ter vários artistas, não faz sentido
      mostrar uma foto só) */
   /* mesma proporção 4:3 da foto do drawer (.artist-photo) */
-  .row-photo{ width:72px; aspect-ratio:4/3; border-radius:4px; background:#e4e4e4; flex-shrink:0;
+  .row-photo{ width:72px; aspect-ratio:4/3; border-radius:4px; background:var(--photo-placeholder); flex-shrink:0;
               background-size:cover; background-position:center; }
 
   /* lista "por artista": só no celular (max-width:640px, mesmo corte já
@@ -391,11 +353,12 @@
             transition:opacity 0.25s ease; z-index:900; }
   .overlay.open{ opacity:1; pointer-events:auto; }
 
-  /* fundo branco chapado (não mais vidro translúcido) — mesmo motivo do
-     .lightbox-modal: garante leitura independente do que estiver no mapa */
   .drawer{ position:fixed; z-index:950; display:flex; flex-direction:column;
            transition:transform 0.35s cubic-bezier(.4,0,.2,1);
-           background:#fff;
+           background:rgba(255,255,255,0.35);
+           backdrop-filter:blur(32px) saturate(180%);
+           -webkit-backdrop-filter:blur(32px) saturate(180%);
+           border:1px solid rgba(255,255,255,0.6);
            border-radius:10px;
            box-shadow:0 24px 70px rgba(0,0,0,0.25); }
   @media (min-width:781px){
@@ -439,7 +402,7 @@
   .artist-grid{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:1.1rem 0.9rem; }
 
   .artist-card{ display:flex; flex-direction:column; min-width:0; }
-  .artist-photo{ width:100%; aspect-ratio:4/3; background:#e4e4e4; border:1px solid var(--line); border-radius:6px;
+  .artist-photo{ width:100%; aspect-ratio:4/3; background:var(--photo-placeholder); border:1px solid var(--line); border-radius:6px;
                  background-size:cover; background-position:center;
                  display:flex; align-items:center; justify-content:center;
                  font-family:var(--sans-display); font-size:0.94rem; color:var(--gray);
@@ -458,17 +421,9 @@
   .artist-room{ font-family:var(--sans-display); font-size:0.75rem; color:var(--gray); margin-top:0.3rem; }
   .artist-room .artist-obs{ border:1px solid var(--line); padding:0.05rem 0.3rem; }
   .day-badges{ display:flex; gap:0.35rem; margin-top:0.45rem; flex-wrap:wrap; }
-  /* mesmo estilo/técnica dos pins (ver .pin::before): núcleo sólido menor
-     (inset:1px) desfocado, dando uma borda esfumada em vez de borda dura
-     — verde quando presente, preto quando não, mesmas cores/contraste. */
-  .day-pill{ font-family:var(--sans-display); font-size:0.68rem; font-weight:500;
-             padding:0.15rem 0.45rem; border-radius:3px; position:relative; }
-  .day-pill::before{ content:''; position:absolute; inset:1px; border-radius:2px;
-                      filter:blur(2px); z-index:-1; }
-  .day-pill.present::before{ background:#39FF14; }
-  .day-pill.present{ color:#173318; }
-  .day-pill.absent::before{ background:#171717; }
-  .day-pill.absent{ color:#fff; }
+  .day-pill{ font-family:var(--sans-display); font-size:0.68rem; padding:0.15rem 0.45rem; border-radius:3px; border:1px solid transparent; }
+  .day-pill.present{ background:#DFF3E3; color:#1F6B33; border-color:#B9E0C2; }
+  .day-pill.absent{ background:#FBE2E0; color:#9A3324; border-color:#F0C4C0; }
   .photo-note{ font-family:var(--sans-display); font-size:0.75rem; color:var(--gray); font-style:italic; margin-top:0.9rem; grid-column:1 / -1; }
 
   .map-error{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
@@ -483,10 +438,11 @@
                      calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left)); }
   .lightbox.open{ opacity:1; pointer-events:auto; }
 
-  /* fundo branco chapado (não mais vidro translúcido) — garante leitura
-     do nome/bio independente do que estiver por baixo no mapa */
   .lightbox-modal{ position:relative; width:100%; height:100%;
-                    background:#fff;
+                    background:rgba(255,255,255,0.35);
+                    backdrop-filter:blur(32px) saturate(180%);
+                    -webkit-backdrop-filter:blur(32px) saturate(180%);
+                    border:1px solid rgba(255,255,255,0.6);
                     border-radius:10px;
                     box-shadow:0 24px 70px rgba(0,0,0,0.25);
                     display:flex; flex-direction:column;
@@ -514,16 +470,10 @@
                           align-items:center; justify-content:center;
                           font-family:var(--sans-display); font-size:1.21rem; color:var(--gray); border:1px solid rgba(0,0,0,0.12); }
   .lightbox-placeholder.show{ display:flex; }
-  .lightbox-caption{ max-width:520px; width:100%; margin-top:1.4rem; text-align:left; }
-  /* mesmo tamanho/família do nome do espaço no drawer (.drawer-title) */
-  .lightbox-caption .lb-name{ font-family:var(--sans-display); font-weight:400; font-size:1.57rem;
-                               letter-spacing:-0.02em; line-height:1.2; color:var(--ink); margin:0 0 0.4rem; }
+  .lightbox-caption{ max-width:520px; margin-top:1.4rem; text-align:center; }
+  .lightbox-caption .lb-name{ font-family:var(--serif); font-size:1.32rem; color:var(--ink); margin:0 0 0.4rem; }
   .lightbox-caption .lb-room{ font-family:var(--sans-display); font-size:0.83rem; color:var(--gray); margin-bottom:0.5rem; }
-  /* label + chips numa linha só, alinhados à esquerda */
-  .lb-days-row{ display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; }
-  .lb-days-row .day-badges{ margin-top:0; }
-  .lb-days-label{ font-family:var(--sans-display); font-size:0.83rem; color:var(--gray); }
-  .lightbox-caption .lb-bio{ font-family:var(--sans); font-size:0.97rem; line-height:1.55; color:#333; margin:0.8rem 0 0; }
+  .lightbox-caption .lb-bio{ font-family:var(--sans); font-size:0.97rem; line-height:1.55; color:var(--gray); margin:0.8rem 0 0; }
   /* centralizado em toda a margem vazia do topo — lightbox-head (1.8rem)
      + padding-top do lightbox-body (1.6rem) — até onde a imagem começa,
      não só na faixa estreita do lightbox-head */
@@ -571,27 +521,139 @@
 </style>
 
 <script>
-// ---------------- Dia do evento (Rio) ----------------
-// Roda cedo (aqui no <head>, antes do body pintar). Modo noturno do mapa
-// foi removido — fica sempre no claro, não importa a hora. Só resta
-// decidir o dia do evento de verdade (18 ou 19/09/2026, não só "dia 18 do
-// mês atual, seja lá qual for"), usado pro pin verde/preto (ver
-// isLocationOpenNow, JS principal), a cor da cobrona (ver
-// heroStrokeLegsInRange) e o fundo do marquee no estado inicial (ver
-// .evento-hoje .event-marquee).
+// ARQUIVO DE TESTE — força o tema "aceso" ligado, como se já fosse dia do
+// evento, e entra com paletas de exemplo (só placeholders) pra dar pra ver
+// o mecanismo funcionando antes de decidir as cores de verdade. Não usar
+// esse arquivo em produção — é só o index.html com essas duas mudanças.
+window.__FORCE_EVENT_THEME__ = true;
+</script>
+
+<script>
+// ---------------- Tema "aceso" nos dias do evento ----------------
+// Roda cedo (aqui no <head>, antes do body pintar) pra evitar flash do
+// visual P&B padrão antes de trocar de cor. Detecta o dia ATUAL em
+// horário do Rio (não o fuso do aparelho do visitante — alguém de fora do
+// Brasil não pode ver o tema aceso no dia errado por causa do fuso local).
 //
-// ARQUIVO DE REGISTRO/PORTFÓLIO — isEventDay forçado true (não checa a
-// data de verdade), pra guardar como ficava o visual "aceso" do site nos
-// dias do evento, mesmo depois que ele passou. Não é o index.html
-// publicado — ver index.html pro comportamento real (sempre P&B agora).
+// Cada paleta abaixo precisa de duas cores: "paper" (fundo) e "ink"
+// (tinta/texto). Todo o resto do visual (cinza médio, fundo do mapa, água,
+// núcleo dos pins/switcher, degradê da marquise/cobrinha) é DERIVADO
+// automaticamente dessas duas, nas mesmas proporções do visual P&B de
+// sempre — então uma paleta nova aqui já sai com o mesmo equilíbrio, sem
+// precisar acertar cada cor separada à mão. Uma terceira cor opcional,
+// "accent", pode ser dada pra destacar só os pins/marcadores/cobrinha com
+// uma cor diferente da tinta do texto (ex: pontos rosa sobre texto branco).
+// Pra testar sem esperar o dia do evento, ver index-teste-tema.html (força
+// o tema ligado).
 (function(){
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo', year:'numeric', month:'2-digit', day:'2-digit'
-  }).formatToParts(new Date());
-  const get = t => (parts.find(p => p.type === t) || {}).value;
-  const isEventDay = true; // FORÇADO — registro de portfólio, ver comentário acima
-  window.RIO_NOW = { day: get('day'), isEventDay };
-  document.documentElement.classList.toggle('evento-hoje', isEventDay);
+  const PALETTES = [
+    // inspirada num poster do Milton Glaser (verde profundo, tinta creme,
+    // pontos rosa) — placeholder só pra teste
+    { name: 'Glaser verde/rosa', paper: '#297A29', ink: '#F5F1E6', accent: '#F291B5' },
+    // mesma referência do still-life, de volta com azul como cor
+    // principal (fundo) e vermelho só nos marcadores — mesmos hex de antes
+    { name: 'Azul/vermelho', paper: '#0033FF', ink: '#EAF2FB', accent: '#E8442C' },
+    // inspirada numa capa "Apple Music Fitness" (fundo cinza claro,
+    // glow verde bem saturado) — placeholder só pra teste
+    { name: 'Cinza/verde neon', paper: '#D9D9DB', ink: '#222222', accent: '#39FF14' },
+    // berinjela profundo + menta clara, pin laranja queimado — combinação
+    // não óbvia, testada pra contraste (texto e pin acima de 4.5:1)
+    { name: 'Berinjela/Verde-água', paper: '#2C1B36', ink: '#CDEDE3', accent: '#F4A259' },
+    // mesma referência do rótulo cursivo, invertida: azul petróleo como
+    // cor principal (fundo), creme envelhecido na tinta, oliva/caqui só
+    // no pin — mesmos hex de antes, papéis trocados
+    { name: 'Petróleo/Creme', paper: '#2F6B7D', ink: '#F0EDC5', accent: '#6E6740' },
+    // inspirada numa textura de tinta (verde-floresta com respingos de
+    // vermelho) — combinação natal-ish mas com tons mais terrosos/foscos
+    { name: 'Verde/Vermelho', paper: '#297A29', ink: '#F5F1E6', accent: '#B93A24' },
+  ];
+  const DEFAULT_PALETTE = { name: 'Padrão P&B', paper: '#ffffff', ink: '#111111' };
+
+  function isEventDayRio(){
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(new Date());
+    const get = t => (parts.find(p => p.type === t) || {}).value;
+    const y = get('year'), m = get('month'), d = get('day');
+    return y === '2026' && m === '09' && (d === '18' || d === '19');
+  }
+
+  const isEvent = window.__FORCE_EVENT_THEME__ === true || isEventDayRio();
+  const palette = (isEvent && PALETTES.length)
+    ? PALETTES[Math.floor(Math.random() * PALETTES.length)]
+    : DEFAULT_PALETTE;
+
+  function hexToRgb(hex){
+    let h = hex.replace('#','');
+    if (h.length === 3) h = h.split('').map(c => c+c).join('');
+    const num = parseInt(h, 16);
+    return { r:(num>>16)&255, g:(num>>8)&255, b:num&255 };
+  }
+  function mix(hexA, hexB, t){
+    const a = hexToRgb(hexA), b = hexToRgb(hexB);
+    const r = Math.round(a.r + (b.r-a.r)*t);
+    const g = Math.round(a.g + (b.g-a.g)*t);
+    const bl = Math.round(a.b + (b.b-a.b)*t);
+    return '#' + [r,g,bl].map(v => v.toString(16).padStart(2,'0')).join('');
+  }
+  function rgbStr(hex){ const c = hexToRgb(hex); return c.r+','+c.g+','+c.b; }
+  // contraste WCAG — pra escolher automaticamente entre ink/paper qual dá
+  // mais leitura em cima da cor do marcador. Sem isso, o texto dos
+  // pins/switcher sempre usava --paper (certo quando o núcleo do marcador
+  // é escuro, como no P&B padrão), mas quebra quando uma paleta usa
+  // "accent" claro/saturado como núcleo (ex: verde neon) — paper e o
+  // núcleo podem ficar com brilho parecido e o número do pin some.
+  function relLum(hex){
+    const c = hexToRgb(hex);
+    const chan = v => { const n = v/255; return n <= 0.03928 ? n/12.92 : Math.pow((n+0.055)/1.055, 2.4); };
+    return 0.2126*chan(c.r) + 0.7152*chan(c.g) + 0.0722*chan(c.b);
+  }
+  function contrastRatio(hexA, hexB){
+    const la = relLum(hexA), lb = relLum(hexB);
+    const lighter = Math.max(la,lb), darker = Math.min(la,lb);
+    return (lighter+0.05)/(darker+0.05);
+  }
+
+  const ink = palette.ink, paper = palette.paper;
+  const accent = palette.accent || ink;
+  const mapBg = mix(ink, paper, 216/238);
+  const marqueeIdleBg = mix(ink, paper, 0.84);
+  const markerCore = palette.accent ? accent : mix(ink, paper, 0.03);
+  const marqueeGradStart = palette.accent ? accent : mix(ink, '#000000', 0.06);
+  const markerText = contrastRatio(ink, markerCore) >= contrastRatio(paper, markerCore) ? ink : paper;
+
+  const root = document.documentElement.style;
+  root.setProperty('--ink', ink);
+  root.setProperty('--paper', paper);
+  root.setProperty('--gray', mix(ink, paper, 0.38));
+  root.setProperty('--hover', mix(ink, paper, 0.94));
+  root.setProperty('--map-bg', mapBg);
+  root.setProperty('--marker-core', markerCore);
+  root.setProperty('--marker-text', markerText);
+  root.setProperty('--marquee-idle-bg', marqueeIdleBg);
+  root.setProperty('--marquee-idle-rgb', rgbStr(marqueeIdleBg));
+  root.setProperty('--marquee-grad-start', marqueeGradStart);
+  root.setProperty('--photo-placeholder', mix(ink, paper, 0.90));
+  root.setProperty('--line', 'rgba(' + rgbStr(ink) + ',0.15)');
+  document.documentElement.classList.toggle('tema-cor', isEvent);
+
+  window.ACTIVE_THEME = {
+    isEvent, palette,
+    snakeGradStart: marqueeGradStart,
+    snakeGradEnd: marqueeIdleBg,
+    mono: {
+      background: mix(ink, paper, 219/238),
+      water: mix(ink, paper, 231/238),
+      landuse: mix(ink, paper, 219/238),
+      building: mix(ink, paper, 219/238),
+      buildingOutline: mix(ink, paper, 219/238),
+      road: paper,
+      roadCasing: paper,
+      boundary: mix(ink, paper, 187/238),
+      text: ink,
+      textHalo: paper
+    }
+  };
 })();
 </script>
 
@@ -636,11 +698,6 @@
     <div class="marquee-layer"><div class="marquee-track" id="marquee-track"></div></div>
   </div>
 
-  <div class="map-legend">
-    <span class="legend-item"><span class="legend-dot aberto"></span>Ateliê aberto</span>
-    <span class="legend-item"><span class="legend-dot fechado"></span>Ateliê fechado</span>
-  </div>
-
 </div>
 
 <div class="top-actions">
@@ -678,10 +735,7 @@
       <div class="lightbox-caption" id="lightbox-caption">
         <p class="lb-name" id="lightbox-name"></p>
         <div class="lb-room" id="lightbox-room"></div>
-        <div class="lb-days-row">
-          <span class="lb-days-label">Ateliê aberto:</span>
-          <div class="day-badges" id="lightbox-days"></div>
-        </div>
+        <div class="day-badges" id="lightbox-days" style="justify-content:center;"></div>
         <p class="lb-bio" id="lightbox-bio"></p>
       </div>
     </div>
@@ -728,15 +782,6 @@ function setupMarquee(){
   track.appendChild(seg2);
 }
 setupMarquee();
-
-// só libera a rolagem do marquee (ver animation-play-state em .marquee-track)
-// depois que as fontes terminarem de carregar de verdade — com um teto de
-// 1.5s pra não travar parado pra sempre no caso raro de document.fonts.ready
-// nunca resolver (ex: navegador sem suporte à Font Loading API)
-Promise.race([
-  document.fonts ? document.fonts.ready : Promise.resolve(),
-  new Promise(r => setTimeout(r, 1500))
-]).then(() => document.documentElement.classList.add('fonts-ready'));
 
 /* ============================================================
    DATA SOURCE
@@ -953,26 +998,13 @@ function pinLabel(loc){
   return n ? String(n).padStart(2, '0') : '?';
 }
 
-// pin verde quando o espaço tem pelo menos um artista presente — no dia
-// de hoje especificamente, se hoje for 18 ou 19/09 (horário do Rio); em
-// qualquer um dos dois dias, se alguém abrir o site fora dessa janela
-// (senão todo pino apareceria preto o resto do ano)
-function isLocationOpenNow(loc){
-  const now = window.RIO_NOW;
-  if (now && now.isEventDay){
-    if (now.day === '18') return loc.artistas.some(a => a.dia18);
-    if (now.day === '19') return loc.artistas.some(a => a.dia19);
-  }
-  return loc.artistas.some(a => a.dia18 || a.dia19);
-}
-
 // ---------------- map (isolated in try/catch so a load failure doesn't break the rest) ----------------
 let map = null;
 const markers = {};
-function makePinEl(label, active, aberto){
+function makePinEl(label, active){
   const el = document.createElement('div');
   el.className = 'pin-hit';
-  el.innerHTML = `<div class="pin${active?' active':''} ${aberto?'aberto':'fechado'}">${label}</div>`;
+  el.innerHTML = `<div class="pin${active?' active':''}">${label}</div>`;
   return el;
 }
 
@@ -1045,20 +1077,8 @@ function syncAllMarkers(){
     if (markers[loc.id]){
       markers[loc.id].setLngLat(pos);
     } else {
-      const el = makePinEl(pinLabel(loc), false, isLocationOpenNow(loc));
-      el.addEventListener('click', () => {
-        // evento no Google Analytics (gtag já configurado no <head>) — dá
-        // pra ver no GA4 quantos cliques cada ponto do mapa recebeu,
-        // filtrando por pin_numero/endereco/local
-        if (typeof gtag === 'function'){
-          gtag('event', 'map_pin_click', {
-            pin_numero: pinLabel(loc),
-            endereco: loc.endereco,
-            local: loc.local || ''
-          });
-        }
-        focusMapOnLocation(loc); openDrawer(loc.id);
-      });
+      const el = makePinEl(pinLabel(loc), false);
+      el.addEventListener('click', () => { focusMapOnLocation(loc); openDrawer(loc.id); });
       const marker = new maplibregl.Marker({ element: el, anchor:'center' }).setLngLat(pos).addTo(map);
       markers[loc.id] = marker;
     }
@@ -1098,15 +1118,16 @@ function addStationMarkers(){
   });
 }
 
-// customiza cores camada por camada — só é possível porque o MapLibre é
-// vetorial (cada feição chega com seu próprio tipo/nome, ao contrário do
-// tile raster, que a gente só via como pixels prontos e tinha que filtrar
-// por aproximação). Fixo — modo noturno foi removido, sempre claro.
-const MONO_COLORS = {
-  background: '#CACACC', water: '#D4D4D6', landuse: '#CACACC', building: '#CACACC',
-  buildingOutline: '#CACACC', road: '#D9D9DB', roadCasing: '#D9D9DB',
-  boundary: '#B2B2B3', text: '#222222', textHalo: '#D9D9DB'
-};
+// customiza cores camada por camada — água quase branca, resto em tons de
+// cinza — só é possível porque o MapLibre é vetorial (cada feição chega
+// com seu próprio tipo/nome, ao contrário do tile raster, que a gente só
+// via como pixels prontos e tinha que filtrar por aproximação). Estética
+// "xerox de linha": preenchimentos claros/quase brancos, ruas brancas se
+// destacando do cinza dos quarteirões, contorno de prédio invisível.
+// Valores vêm de window.ACTIVE_THEME.mono (script no <head>) — no P&B
+// padrão são exatamente os mesmos de sempre; nos dias do evento, derivados
+// da paleta sorteada pra visita.
+const MONO_COLORS = window.ACTIVE_THEME.mono;
 function applyMonochromeStyle(){
   const layers = map.getStyle().layers || [];
   let buildingSource = null, buildingSourceLayer = null;
@@ -1346,14 +1367,10 @@ function buildHeroSnakeLegs(){
     .filter(l => l.lat != null && l.lng != null)
     .map(l => map.project([l.lng, l.lat]));
   if (rawPts.length < 2) return false;
-  // no mobile a caixa ocupa quase a tela toda (menos margem reservada à
-  // esquerda) — no desktop tem mais texto/UI disputando espaço, então
-  // mantém a caixa mais estreita, alinhada à direita
-  const isMobileHero = window.innerWidth <= 780;
   const box = {
-    x: window.innerWidth * (isMobileHero ? 0.06 : 0.30),
+    x: window.innerWidth * 0.30,
     y: window.innerHeight * 0.02,
-    w: window.innerWidth * (isMobileHero ? 0.92 : 0.68),
+    w: window.innerWidth * 0.68,
     h: window.innerHeight * 0.96
   };
   // fillFraction > 1 de propósito: estoura pra fora da caixa (e da própria
@@ -1417,11 +1434,8 @@ function heroStrokeLegsInRange(dStart, dEnd){
       if (sub.length >= 2){
         const a = leg[0], b = leg[leg.length-1];
         const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-        // nos dias do evento, a ponta escura vira verde-limão (mesmo tom
-        // dos pins/legenda) — só isso muda; a ponta clara e o marquee
-        // continuam exatamente como sempre, sem cor nenhuma
-        grad.addColorStop(0, window.RIO_NOW.isEventDay ? '#39FF14' : '#0a0a0a');
-        grad.addColorStop(1, '#d8d8d6');
+        grad.addColorStop(0, window.ACTIVE_THEME.snakeGradStart);
+        grad.addColorStop(1, window.ACTIVE_THEME.snakeGradEnd);
         ctx.lineWidth = heroSnakeWidth;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -2042,18 +2056,7 @@ function renderRowsByArtista(){
       <span class="row-sub">${entry.loc.local || entry.loc.endereco}</span>
     `;
     if (entry.foto) btn.querySelector('.row-photo').style.backgroundImage = `url('${entry.foto}')`;
-    btn.addEventListener('click', () => {
-      // mesmo evento do clique nos pins (ver map_pin_click) — dá pra ver
-      // no GA4 quais artistas recebem mais cliques na lista "por artista"
-      if (typeof gtag === 'function'){
-        gtag('event', 'artist_row_click', {
-          artista: entry.nome,
-          endereco: entry.loc.endereco,
-          local: entry.loc.local || ''
-        });
-      }
-      goToLocation(entry.loc);
-    });
+    btn.addEventListener('click', () => goToLocation(entry.loc));
     rowsEl.appendChild(btn);
   });
 }

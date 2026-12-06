@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<!-- ferramentas da Edição II em construção: fora do Google até ficarem prontas -->
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Circuito Vivo — Circuito de Ateliês do Centro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+
+<style>
+  :root{
+    --serif: 'Instrument Serif', Georgia, 'Iowan Old Style', 'Times New Roman', ui-serif, serif;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --ink:#111; --line: rgba(0,0,0,0.15); --gray:#6b6b6b; --hover:#f0f0f0; --paper:#fff;
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; color:var(--ink); font-family:var(--sans); background:var(--paper); }
+  a{ color:inherit; text-decoration:none; }
+  button, select{ font:inherit; touch-action:manipulation; }
+
+  .nav{ display:flex; gap:2px; font-family:var(--mono); font-size:0.75rem;
+        background:#f4f4f4; border:1px solid var(--line); border-radius:999px; padding:3px; width:max-content; margin-bottom:1.6rem; }
+  .nav a{ padding:0.5rem 0.9rem; border-radius:999px; color:var(--gray); }
+  .nav a.active{ background:#111; color:#fff; }
+  .nav a:not(.active):hover{ background:var(--hover); color:var(--ink); }
+
+  .wrap{ display:grid; grid-template-columns:400px 1fr; min-height:100vh; }
+  @media (max-width:900px){ .wrap{ grid-template-columns:1fr; } }
+
+  .panel{ padding:calc(1.6rem + env(safe-area-inset-top)) 1.6rem 2rem; border-right:1px solid var(--line);
+          overflow-y:auto; max-height:100vh; }
+  @media (max-width:900px){ .panel{ border-right:none; border-bottom:1px solid var(--line); max-height:none; } }
+
+  h1{ font-family:var(--serif); font-weight:400; font-size:2.1rem; line-height:1.05; margin:0 0 0.2rem; }
+  .sub{ font-family:var(--mono); font-size:0.79rem; color:var(--gray); margin-bottom:1.6rem; }
+
+  .field{ margin-bottom:1.6rem; }
+  .field label{ display:block; font-family:var(--mono); font-size:0.73rem; text-transform:uppercase;
+                letter-spacing:0.04em; color:var(--gray); margin-bottom:0.5rem; }
+  select{ width:100%; padding:0.65rem 0.7rem; border:1px solid var(--ink); border-radius:0; background:#fff;
+          color:var(--ink); font-family:var(--sans); font-size:0.94rem; }
+
+  .row-btns{ display:flex; gap:0.5rem; flex-wrap:wrap; }
+  .btn{ font-family:var(--mono); font-size:0.79rem; background:#fff; color:var(--ink); border:1px solid var(--ink);
+        padding:0.6rem 0.9rem; cursor:pointer; border-radius:0; transition:background 0.15s ease, color 0.15s ease; }
+  .btn:hover{ background:var(--ink); color:#fff; }
+  .btn.active{ background:var(--ink); color:#fff; }
+  .btn.primary{ background:var(--ink); color:#fff; width:100%; padding:0.85rem; font-size:0.83rem; }
+  .btn.primary:hover{ opacity:0.8; }
+  .btn:disabled{ opacity:0.35; cursor:default; pointer-events:none; }
+
+  .divider{ border:none; border-top:1px solid var(--line); margin:1.8rem 0; }
+
+  .status{ font-family:var(--mono); font-size:0.75rem; color:var(--gray); margin-top:0.9rem; min-height:1.2em; line-height:1.4; }
+  .status.error{ color:#9A3324; }
+
+  .stage{ display:flex; align-items:center; justify-content:center; padding:2.4rem; }
+  .canvas-frame{ width:min(74vh, 100%); max-width:640px; aspect-ratio:1/1; border:1px solid var(--line);
+                 box-shadow:0 12px 40px rgba(0,0,0,0.08); background:#e9e9e9; position:relative; }
+  #art{ width:100%; height:100%; display:block; }
+  .rec-dot{ position:absolute; top:14px; right:14px; width:10px; height:10px; border-radius:50%; background:#c0392b;
+            box-shadow:0 0 0 3px rgba(192,57,43,0.25); display:none; animation:rec-pulse 1.1s ease-in-out infinite; }
+  .rec-dot.on{ display:block; }
+  @keyframes rec-pulse{ 0%,100%{ opacity:1; } 50%{ opacity:0.3; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="panel">
+    <div class="nav">
+      <a href="gerador-marca.html">marca</a>
+      <a href="gerador-mascara.html">post</a>
+      <a href="gerador-circuito.html" class="active">circuito vivo</a>
+      <a href="gerador-video.html">vídeo</a>
+      <a href="gerador-marca-3d.html">marca 3d</a>
+    </div>
+
+    <h1>Circuito<br>Vivo</h1>
+    <div class="sub">Circuito de Ateliês do Centro</div>
+
+    <div class="field">
+      <label>Pontos dos ateliês</label>
+      <div class="row-btns">
+        <button class="btn active" id="pins-on">mostrar</button>
+        <button class="btn" id="pins-off">esconder</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Vídeo / animação aleatória</label>
+      <div class="row-btns">
+        <button class="btn" id="btn-restart">reiniciar</button>
+        <button class="btn" id="btn-record">gravar vídeo</button>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <div class="field">
+      <label for="loc-select">Imagem estática de um espaço</label>
+      <select id="loc-select"><option>carregando…</option></select>
+      <div class="row-btns" style="margin-top:0.7rem;">
+        <button class="btn" id="btn-static">gerar imagem</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <button class="btn primary" id="btn-download">baixar PNG (quadro atual)</button>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="canvas-frame">
+      <canvas id="art" width="1000" height="1000"></canvas>
+      <div class="rec-dot" id="rec-dot"></div>
+    </div>
+  </div>
+</div>
+
+<!-- mapa MapLibre real, renderizado fora da tela — usado só como fonte da
+     imagem de fundo (buildBasemapMapLibre) e da projeção geográfica exata
+     dos pontos (map.project), nunca mostrado/interagido diretamente -->
+<div id="map-offscreen" style="position:fixed; left:-99999px; top:0; width:1000px; height:1000px; pointer-events:none;"></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+/* ============================================================
+   dados
+   ============================================================ */
+const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/1Zjux0r3uVJ8ua1ZXpWd68lOSP5Kj0XkU/gviz/tq?tqx=out:csv&sheet=Circuito';
+const EVENT_TITLE = 'Circuito de Ateliês do Centro';
+
+function parseCSV(text){
+  const rows = []; let row = []; let field = ''; let inQuotes = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (inQuotes){
+      if (c === '"'){ if (text[i+1] === '"'){ field += '"'; i++; } else { inQuotes = false; } }
+      else { field += c; }
+    } else {
+      if (c === '"'){ inQuotes = true; }
+      else if (c === ','){ row.push(field); field = ''; }
+      else if (c === '\r'){ /* ignore */ }
+      else if (c === '\n'){ row.push(field); field = ''; rows.push(row); row = []; }
+      else { field += c; }
+    }
+  }
+  if (field.length || row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+
+// alguns endereços chegam da planilha com coordenada mal digitada (ex:
+// sem separador decimal, tipo "-229115" em vez de "-22,9115") — passar
+// isso direto pro MapLibre derruba o mapa inteiro (ele lança exceção e
+// nenhum pino aparece, nem os de outros endereços válidos). Em vez disso,
+// tratamos como coordenada ainda não preenchida.
+// valida o FORMATO inteiro (não só o valor numérico) antes de aceitar: sem
+// isso, algo como "-22.917.173" (pontos demais, geralmente formatação de
+// milhar aplicada por engano em cima de uma vírgula decimal original) passa
+// pelo parseFloat, que lê só até o segundo ponto e trunca silenciosamente
+// pra "-22.917" — um valor plausível mas ERRADO, que fica dentro do
+// intervalo válido e por isso não seria pego pelo teste de min/max sozinho.
+function parseCoord(raw, min, max){
+  if (!raw) return null;
+  const normalized = raw.trim().replace(',', '.');
+  if (!/^-?\d{1,3}(\.\d+)?$/.test(normalized)) return null;
+  const n = parseFloat(normalized);
+  return (isNaN(n) || n < min || n > max) ? null : n;
+}
+
+async function loadLocationsFromSheet(){
+  const res = await fetch(SHEET_CSV_URL);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const text = await res.text();
+  const table = parseCSV(text).filter(r => r.some(c => c !== undefined && c.trim() !== ''));
+  if (table.length < 2) throw new Error('planilha vazia');
+  const headers = table[0].map(h => h.trim());
+  const hIdx = {}; headers.forEach((h,i)=>hIdx[h]=i);
+  const get = (row, name) => { const i = hIdx[name]; return (i!=null && row[i]!=null) ? row[i].trim() : ''; };
+  const locMap = {}; const order = [];
+  table.slice(1).forEach(row => {
+    const local = get(row,'Local / Coletivo');
+    const endereco = get(row,'Endereço');
+    const nome = get(row,'Nome do Artista');
+    if (!endereco && !nome) return;
+    const latRaw = get(row,'Latitude');
+    const lngRaw = get(row,'Longitude');
+    const key = endereco;
+    if (!locMap[key]){
+      locMap[key] = {
+        id: 'loc' + order.length, local, endereco,
+        lat: parseCoord(latRaw, -90, 90),
+        lng: parseCoord(lngRaw, -180, 180),
+        artistas: []
+      };
+      order.push(key);
+    }
+    if (nome) locMap[key].artistas.push(nome);
+  });
+  return order.map(k => locMap[k]);
+}
+
+/* ============================================================
+   mapa real (MapLibre GL, mesmo estilo xerox do index.html) — o mapa
+   é renderizado fora da tela num container escondido, e serve pra duas
+   coisas: (1) fonte da imagem de fundo (buildBasemapMapLibre) e (2) fonte
+   da projeção geográfica exata dos pontos (mlMap.project), garantindo por
+   construção que os pinos caiam exatamente em cima das ruas certas — sem
+   reimplementar a matemática de projeção Mercator/zoom de tiles à mão.
+   ============================================================ */
+function expandBounds(b, factor){
+  const cLat = (b.minLat+b.maxLat)/2, cLng = (b.minLng+b.maxLng)/2;
+  const spanLat = Math.max((b.maxLat-b.minLat)*factor, 0.002);
+  const spanLng = Math.max((b.maxLng-b.minLng)*factor, 0.002);
+  return { minLat:cLat-spanLat/2, maxLat:cLat+spanLat/2, minLng:cLng-spanLng/2, maxLng:cLng+spanLng/2 };
+}
+
+// mesma paleta/lógica de recoloração do index.html — ver comentários lá
+const MONO_COLORS = {
+  background: '#ececec', water: '#f8f8f8', landuse: '#ececec',
+  building: '#ececec', buildingOutline: '#ececec',
+  road: '#ffffff', roadCasing: '#ffffff', boundary: '#cccccc',
+  text: '#111111', textHalo: '#ffffff'
+};
+function applyMonochromeStyle(mlMap){
+  const layers = mlMap.getStyle().layers || [];
+  let buildingSource = null, buildingSourceLayer = null;
+  let firstSymbolId = null;
+  layers.forEach(layer => {
+    const id = layer.id.toLowerCase();
+    const sl = (layer['source-layer'] || '').toLowerCase();
+    const isWater = id.includes('water') || sl.includes('water');
+    const isBuilding = sl === 'building' || id.includes('building');
+    const isRoad = sl === 'transportation' && layer.type === 'line';
+    const isCasing = id.includes('casing');
+    const isBoundary = sl === 'boundary';
+    if (isBuilding && layer.type === 'fill'){ buildingSource = layer.source; buildingSourceLayer = layer['source-layer']; }
+    if (layer.type === 'symbol' && firstSymbolId === null){ firstSymbolId = layer.id; }
+    try{
+      if (layer.type === 'fill-extrusion'){
+        mlMap.setLayoutProperty(layer.id, 'visibility', 'none');
+      } else if (layer.type === 'background'){
+        mlMap.setPaintProperty(layer.id, 'background-color', MONO_COLORS.background);
+      } else if (layer.type === 'fill'){
+        const color = isWater ? MONO_COLORS.water : (isBuilding ? MONO_COLORS.building : MONO_COLORS.landuse);
+        mlMap.setPaintProperty(layer.id, 'fill-color', color);
+      } else if (layer.type === 'line'){
+        let color = MONO_COLORS.landuse;
+        if (isWater) color = MONO_COLORS.water;
+        else if (isBoundary) color = MONO_COLORS.boundary;
+        else if (isRoad) color = isCasing ? MONO_COLORS.roadCasing : MONO_COLORS.road;
+        mlMap.setPaintProperty(layer.id, 'line-color', color);
+      } else if (layer.type === 'symbol'){
+        const isGenericPoi = sl === 'poi' && /^poi_r\d+$/.test(id);
+        const isTransitPoi = id === 'poi_transit';
+        if (isGenericPoi || isTransitPoi){
+          mlMap.setLayoutProperty(layer.id, 'visibility', 'none');
+          return;
+        }
+        mlMap.setPaintProperty(layer.id, 'text-color', MONO_COLORS.text);
+        mlMap.setPaintProperty(layer.id, 'text-halo-color', MONO_COLORS.textHalo);
+        mlMap.setPaintProperty(layer.id, 'icon-opacity', 0);
+      }
+    } catch(e){ /* propriedade pode não existir nessa camada específica — ignora */ }
+  });
+  if (buildingSource && !mlMap.getLayer('building_outline_xerox')){
+    mlMap.addLayer({
+      id: 'building_outline_xerox', type: 'line',
+      source: buildingSource, 'source-layer': buildingSourceLayer,
+      paint: { 'line-color': MONO_COLORS.buildingOutline, 'line-width': 1 }
+    }, firstSymbolId || undefined);
+  }
+}
+
+let mlMap = null; // instância MapLibre viva — pixelOf() projeta através dela
+function pixelOf(lat, lon){
+  const p = mlMap.project([lon, lat]);
+  return { x: p.x, y: p.y };
+}
+
+async function buildBasemapMapLibre(bounds, W, H, margin){
+  const expanded = expandBounds(bounds, 1.0);
+  if (mlMap){ mlMap.remove(); mlMap = null; }
+
+  const container = document.getElementById('map-offscreen');
+  container.style.width = W + 'px';
+  container.style.height = H + 'px';
+  container.innerHTML = '';
+
+  mlMap = new maplibregl.Map({
+    container,
+    style: 'https://tiles.openfreemap.org/styles/liberty',
+    center: [(expanded.minLng+expanded.maxLng)/2, (expanded.minLat+expanded.maxLat)/2],
+    zoom: 15,
+    pitch: 0,
+    maxPitch: 0,
+    attributionControl: false,
+    interactive: false,
+    // sem isso o WebGL limpa o buffer de desenho antes da gente conseguir
+    // ler os pixels via drawImage — necessário pra capturar o canvas depois
+    preserveDrawingBuffer: true
+  });
+
+  await new Promise(resolve => mlMap.on('load', resolve));
+  applyMonochromeStyle(mlMap);
+  mlMap.fitBounds(
+    [[expanded.minLng, expanded.minLat], [expanded.maxLng, expanded.maxLat]],
+    { padding: margin, duration: 0 }
+  );
+  // 'idle' garante que o estilo recolorido E o enquadramento (fitBounds)
+  // já renderizaram pelo menos um quadro antes da gente capturar o canvas
+  await new Promise(resolve => mlMap.once('idle', resolve));
+
+  const off = document.createElement('canvas');
+  off.width = W * DPR; off.height = H * DPR;
+  const octx = off.getContext('2d');
+  octx.drawImage(mlMap.getCanvas(), 0, 0, off.width, off.height);
+  return off;
+}
+
+/* ============================================================
+   estado
+   ============================================================ */
+let LOCATIONS = [];
+let PTS = [];
+let alphaNum = {}; // loc.id -> número na ordem alfabética (mesma numeração em todo lugar)
+let basemapCanvas = null;
+const canvas = document.getElementById('art');
+const ctx = canvas.getContext('2d');
+// desenha na densidade real da tela (retina/alta resolução), não numa
+// grade fixa de 1000x1000 — evita o efeito de "imagem esticada"/sem
+// nitidez de vetor no texto e nas formas
+const LOGICAL = 1000;
+const DPR = Math.min(window.devicePixelRatio || 1, 3);
+canvas.width = LOGICAL * DPR;
+canvas.height = LOGICAL * DPR;
+ctx.scale(DPR, DPR);
+const W = LOGICAL, H = LOGICAL;
+
+const statusEl = document.getElementById('status');
+const locSelect = document.getElementById('loc-select');
+const btnRestart = document.getElementById('btn-restart');
+const btnRecord = document.getElementById('btn-record');
+const btnStatic = document.getElementById('btn-static');
+const btnDownload = document.getElementById('btn-download');
+const recDot = document.getElementById('rec-dot');
+
+function setStatus(msg, isError){
+  statusEl.textContent = msg || '';
+  statusEl.classList.toggle('error', !!isError);
+}
+
+/* ---- state machine da cobrinha ---- */
+let tourOrder = [];
+let legPaths = []; // legPaths[i] = pontos do trecho até tourOrder[i] (reto ou curvo)
+let visitedIdx = [];
+let trail = [];
+let head = { x:0, y:0 };
+let targetIdx = 0;
+let subIdx = 1; // próximo waypoint dentro de legPaths[targetIdx]
+let mode = 'idle'; // idle | moving | paused | finished | static
+let showPins = true;
+let pauseUntil = 0;
+let activeCardLoc = null;
+let rafId = null;
+let lastTs = null;
+const SPEED = 230; // px por segundo
+const SAMPLE_DIST = 5;
+const PAUSE_MS = 2800;
+
+let mediaRecorder = null;
+let recordedChunks = [];
+
+function shuffledIndices(n){
+  const arr = Array.from({length:n}, (_,i)=>i);
+  for (let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; }
+  return arr;
+}
+
+// gera o caminho de um trecho entre dois pontos — às vezes reto, às vezes
+// uma curva suave (bezier quadrática com um ponto de controle deslocado
+// aleatoriamente pra um dos lados) — sem depender de nenhuma rede, é só
+// geometria local. É isso que dá a variação "reta e curva" no traçado.
+function buildLegPath(a, b){
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  if (Math.random() < 0.3 || len < 60){
+    return [ { x:a.x, y:a.y }, { x:b.x, y:b.y } ];
+  }
+  const nx = -dy/len, ny = dx/len; // normal unitário
+  const side = Math.random() < 0.5 ? 1 : -1;
+  const offset = len * (0.14 + Math.random()*0.26) * side;
+  const mx = (a.x+b.x)/2 + nx*offset;
+  const my = (a.y+b.y)/2 + ny*offset;
+  const N = Math.max(18, Math.round(len/16));
+  const pts = [];
+  for (let i=0;i<=N;i++){
+    const t = i/N;
+    const it = 1-t;
+    pts.push({
+      x: it*it*a.x + 2*it*t*mx + t*t*b.x,
+      y: it*it*a.y + 2*it*t*my + t*t*b.y
+    });
+  }
+  return pts;
+}
+
+function startTour(){
+  if (PTS.length < 2){ setStatus('não há ateliês suficientes com coordenadas.', true); return; }
+  tourOrder = shuffledIndices(PTS.length);
+  visitedIdx = [];
+  activeCardLoc = null;
+
+  // a cobrinha sempre entra pela margem inferior do quadro — lado da
+  // Marina da Glória, de onde as pessoas chegam — não por cima de um ateliê
+  const spawn = { x: W/2, y: H + 30 };
+  legPaths = [ buildLegPath(spawn, PTS[tourOrder[0]]) ];
+  for (let i = 1; i < tourOrder.length; i++){
+    legPaths.push(buildLegPath(PTS[tourOrder[i-1]], PTS[tourOrder[i]]));
+  }
+
+  trail = [{ ...spawn }];
+  head = { ...spawn };
+  targetIdx = 0;
+  subIdx = 1;
+  mode = 'moving';
+  pauseUntil = 0;
+  lastTs = null;
+  setStatus('');
+  if (!rafId) rafId = requestAnimationFrame(loop);
+}
+
+function loop(ts){
+  rafId = requestAnimationFrame(loop);
+  if (mode === 'static' || mode === 'idle') return;
+  if (lastTs == null) lastTs = ts;
+  const dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+
+  if (mode === 'paused'){
+    if (ts >= pauseUntil){
+      if (targetIdx >= tourOrder.length){
+        mode = 'finished';
+        activeCardLoc = null;
+        if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+      } else {
+        mode = 'moving';
+        activeCardLoc = null;
+      }
+    }
+    drawFrame();
+    return;
+  }
+
+  if (mode === 'moving'){
+    const path = legPaths[targetIdx];
+    const wp = path[subIdx];
+    const dx = wp.x - head.x, dy = wp.y - head.y;
+    const dist = Math.hypot(dx, dy);
+    const step = SPEED * dt;
+    if (dist <= step || dist < 0.5){
+      head = { x: wp.x, y: wp.y };
+      trail.push({ ...head });
+      if (subIdx < path.length - 1){
+        subIdx++;
+      } else {
+        visitedIdx.push(tourOrder[targetIdx]);
+        activeCardLoc = PTS[tourOrder[targetIdx]].loc;
+        mode = 'paused';
+        pauseUntil = ts + PAUSE_MS;
+        targetIdx++;
+        subIdx = 1;
+      }
+    } else {
+      head = { x: head.x + dx/dist*step, y: head.y + dy/dist*step };
+      const last = trail[trail.length-1];
+      if (Math.hypot(head.x-last.x, head.y-last.y) >= SAMPLE_DIST) trail.push({ ...head });
+    }
+  }
+  drawFrame();
+}
+
+const pinsOnBtn = document.getElementById('pins-on');
+const pinsOffBtn = document.getElementById('pins-off');
+pinsOnBtn.addEventListener('click', () => { showPins = true; pinsOnBtn.classList.add('active'); pinsOffBtn.classList.remove('active'); drawFrame(); });
+pinsOffBtn.addEventListener('click', () => { showPins = false; pinsOffBtn.classList.add('active'); pinsOnBtn.classList.remove('active'); drawFrame(); });
+
+document.getElementById('btn-restart').addEventListener('click', () => {
+  mode = 'idle';
+  startTour();
+});
+
+/* ============================================================
+   desenho
+   ============================================================ */
+function pathLength(points){
+  let len = 0;
+  for (let i=1;i<points.length;i++) len += Math.hypot(points[i].x-points[i-1].x, points[i].y-points[i-1].y);
+  return len;
+}
+function pointAtDistance(points, dist){
+  let d = 0;
+  for (let i=1;i<points.length;i++){
+    const seg = Math.hypot(points[i].x-points[i-1].x, points[i].y-points[i-1].y);
+    if (d+seg >= dist){
+      const t = seg === 0 ? 0 : (dist-d)/seg;
+      return {
+        x: points[i-1].x + (points[i].x-points[i-1].x)*t,
+        y: points[i-1].y + (points[i].y-points[i-1].y)*t,
+        angle: Math.atan2(points[i].y-points[i-1].y, points[i].x-points[i-1].x)
+      };
+    }
+    d += seg;
+  }
+  const last = points[points.length-1];
+  return { x:last.x, y:last.y, angle:0 };
+}
+// desenha um pedaço curto da fita (o fundo preto) entre duas distâncias
+// ao longo do caminho — amostra alguns pontos intermediários pra acompanhar
+// bem trechos curvos
+// fita + texto — a fita inteira é um único traço contínuo (sem costuras
+// por letra), e o texto é escrito por cima seguindo o caminho
+function drawRibbonAndText(text, points, fontSize, ribbonWidth, fadeZone){
+  if (points.length < 2) return;
+  const total = pathLength(points);
+  if (total < 4) return;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = ribbonWidth;
+  ctx.strokeStyle = '#111';
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.font = `${fontSize}px 'Instrument Serif', Georgia, serif`;
+  const unit = text + '   ·   ';
+  let d = 0, safety = 0;
+  while (d < total && safety < 4000){
+    for (const ch of unit){
+      if (d >= total) break;
+      const w = ctx.measureText(ch).width;
+
+      let alpha = 1;
+      if (fadeZone > 0) alpha = Math.max(0, Math.min(1, (total - d) / fadeZone));
+      const pt = pointAtDistance(points, d);
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.angle);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle'; // centraliza o texto na altura da fita
+      ctx.fillText(ch, 0, 0);
+      ctx.restore();
+
+      d += w;
+      safety++;
+    }
+  }
+}
+
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+function drawCard(loc){
+  if (!loc) return;
+  const artistas = loc.artistas || [];
+  const rows = Math.ceil(artistas.length / 2);
+  const cardX = 60, cardY = 60, cardW = 620, radius = 22;
+  const headerH = 210;
+  const rowH = 54;
+  const cardH = artistas.length ? headerH + rows*rowH + 30 : headerH - 20;
+
+  // fundo desfocado, igual ao efeito glass do drawer/lightbox do index.html
+  ctx.save();
+  roundRect(cardX, cardY, cardW, cardH, radius);
+  ctx.clip();
+  try{
+    ctx.filter = 'blur(22px) saturate(1.1)';
+    ctx.drawImage(basemapCanvas || canvas, -20, -20, W+40, H+40);
+    ctx.filter = 'none';
+  } catch(e){}
+  ctx.restore();
+
+  // painel translúcido + sombra suave + borda clara — mesma linguagem do
+  // .drawer / .list-modal / .lightbox-modal do site
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.28)';
+  ctx.shadowBlur = 46;
+  ctx.shadowOffsetY = 18;
+  roundRect(cardX, cardY, cardW, cardH, radius);
+  ctx.fillStyle = 'rgba(255,255,255,0.42)';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  roundRect(cardX, cardY, cardW, cardH, radius);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.stroke();
+  ctx.restore();
+
+  const px = cardX + 40;
+  let y = cardY + 76;
+
+  // nome do espaço — mesma família e proporção do .drawer-title do site
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#111';
+  ctx.font = "46px 'Instrument Serif', Georgia, serif";
+  ctx.fillText(loc.local || loc.endereco, px, y);
+
+  // endereço, direto embaixo do nome — mono e cinza, igual ao .drawer-addr
+  y += 38;
+  ctx.fillStyle = '#6b6b6b';
+  ctx.font = "20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+  ctx.fillText(loc.endereco, px, y);
+
+  if (artistas.length){
+    y += 62;
+    ctx.fillStyle = '#6b6b6b';
+    ctx.font = "18px 'Instrument Serif', Georgia, serif";
+    ctx.fillText('Artistas', px, y);
+    y += 46;
+    const col2X = px + (cardW - 80)/2;
+    artistas.forEach((nome, i) => {
+      const col = i % 2, rowN = Math.floor(i/2);
+      const x = col === 0 ? px : col2X;
+      const ry = y + rowN*rowH;
+      ctx.fillStyle = '#111';
+      // nomes dos artistas — família serif do site (.artist-name), o maior texto do bloco
+      ctx.font = "34px 'Instrument Serif', Georgia, serif";
+      ctx.fillText(nome, x, ry);
+    });
+  }
+}
+
+function drawFrame(){
+  ctx.clearRect(0,0,W,H);
+  if (basemapCanvas) ctx.drawImage(basemapCanvas, 0, 0, W, H);
+  else { ctx.fillStyle = '#e9e9e9'; ctx.fillRect(0,0,W,H); }
+
+  ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5,0.5,W-1,H-1);
+
+  // fita + texto, desenhados juntos e na ordem cronológica do percurso —
+  // isso é o que faz um trecho mais novo cobrir fisicamente um mais antigo
+  // onde a fita cruza com ela mesma
+  const fadeZone = mode === 'moving' ? 60 : 0;
+  drawRibbonAndText(EVENT_TITLE, trail, 24, 38, fadeZone);
+
+  // marca da "cabeça" — reforça a sensação de que algo está andando,
+  // não só um texto se desenhando sozinho
+  if (mode === 'moving' || mode === 'paused'){
+    const pulse = 1 + Math.sin(performance.now()/260) * 0.18;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, 11*pulse, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, 5.5, 0, Math.PI*2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+  }
+
+  // todos os pontos dos ateliês, com o mesmo visual de pino do site —
+  // numerados em ordem alfabética, sempre com o mesmo número (não é a
+  // ordem em que a cobrinha visita) — pode ser escondido
+  if (showPins){
+    PTS.forEach((p) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 15, 0, Math.PI*2);
+      ctx.fillStyle = '#111';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(alphaNum[p.loc.id]).padStart(2,'0'), p.x, p.y + 0.5);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    });
+  }
+
+  if (activeCardLoc) drawCard(activeCardLoc);
+}
+
+/* ============================================================
+   imagem estática de um espaço específico
+   ============================================================ */
+function buildStaticRoute(targetLocId){
+  const targetPtIdx = PTS.findIndex(p => p.loc.id === targetLocId);
+  if (targetPtIdx < 0) return;
+  const others = shuffledIndices(PTS.length).filter(i => i !== targetPtIdx);
+  const n = Math.min(others.length, 3 + Math.floor(Math.random()*3)); // 3 a 5 antes do alvo
+  const route = [...others.slice(0, n), targetPtIdx];
+
+  const spawn = { x: W/2, y: H + 30 };
+  trail = [];
+  buildLegPath(spawn, PTS[route[0]]).forEach(p => trail.push({ ...p }));
+  for (let i = 1; i < route.length; i++){
+    buildLegPath(PTS[route[i-1]], PTS[route[i]]).forEach(p => trail.push({ ...p }));
+  }
+  visitedIdx = route;
+  activeCardLoc = PTS[targetPtIdx].loc;
+  mode = 'static';
+  setStatus('imagem estática gerada — use "baixar PNG" ao lado.');
+  drawFrame();
+}
+
+/* ============================================================
+   UI
+   ============================================================ */
+function renderLocSelect(){
+  locSelect.innerHTML = '';
+  const sorted = [...PTS].sort((a,b) =>
+    (a.loc.local||a.loc.endereco).localeCompare(b.loc.local||b.loc.endereco, 'pt-BR', {sensitivity:'base'}));
+  sorted.forEach((p) => {
+    const opt = document.createElement('option');
+    opt.value = p.loc.id;
+    opt.textContent = `${String(alphaNum[p.loc.id]).padStart(2,'0')} — ${p.loc.local || p.loc.endereco}`;
+    locSelect.appendChild(opt);
+  });
+}
+
+btnStatic.addEventListener('click', () => {
+  if (!locSelect.value) return;
+  if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+  recDot.classList.remove('on');
+  buildStaticRoute(locSelect.value);
+});
+
+btnDownload.addEventListener('click', () => {
+  try{
+    canvas.toBlob(blob => {
+      if (!blob){ setStatus('Não foi possível gerar o PNG.', true); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'circuito-paralelo-vivo.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }, 'image/png');
+  } catch(err){
+    console.error(err);
+    setStatus('Exportação bloqueada — provavelmente os tiles do mapa não liberam CORS para exportação de canvas. Tente novamente ou avise que ajustamos a fonte do mapa.', true);
+  }
+});
+
+btnRecord.addEventListener('click', () => {
+  if (!('MediaRecorder' in window)){
+    setStatus('Este navegador não suporta gravação de vídeo (tente no Chrome ou Firefox).', true);
+    return;
+  }
+  let stream;
+  try{
+    stream = canvas.captureStream(30);
+  } catch(err){
+    setStatus('Não foi possível capturar o canvas para vídeo.', true);
+    return;
+  }
+  const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+  try{
+    mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  } catch(err){
+    setStatus('Não foi possível iniciar a gravação neste navegador.', true);
+    return;
+  }
+  recordedChunks = [];
+  mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) recordedChunks.push(e.data); };
+  mediaRecorder.onstop = () => {
+    recDot.classList.remove('on');
+    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'circuito-paralelo-vivo.webm';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setStatus('vídeo pronto — download iniciado (.webm).');
+  };
+  setStatus('gravando… o vídeo é baixado automaticamente quando o percurso terminar.');
+  recDot.classList.add('on');
+  mediaRecorder.start();
+  startTour();
+});
+
+/* ============================================================
+   boot
+   ============================================================ */
+async function boot(){
+  try{
+    await Promise.all([
+      document.fonts.load("24px 'Instrument Serif'"),
+      document.fonts.load("34px 'Instrument Serif'")
+    ]);
+  } catch(e){}
+
+  try{
+    LOCATIONS = await loadLocationsFromSheet();
+  } catch(err){
+    console.error(err);
+    setStatus('Não foi possível carregar os dados da planilha agora. Recarregue a página em instantes.', true);
+    return;
+  }
+
+  const withCoords = LOCATIONS.filter(l => l.lat != null && l.lng != null);
+  if (withCoords.length < 2){
+    setStatus('poucos ateliês com coordenadas preenchidas ainda — volte quando a planilha tiver mais endereços geocodificados.', true);
+    return;
+  }
+  const bounds = {
+    minLat: Math.min(...withCoords.map(l=>l.lat)),
+    maxLat: Math.max(...withCoords.map(l=>l.lat)),
+    minLng: Math.min(...withCoords.map(l=>l.lng)),
+    maxLng: Math.max(...withCoords.map(l=>l.lng)),
+  };
+
+  setStatus('carregando mapa…');
+  try{
+    basemapCanvas = await buildBasemapMapLibre(bounds, W, H, 30);
+  } catch(err){
+    console.warn('Mapa indisponível, seguindo com fundo neutro:', err);
+  }
+  setStatus('');
+
+  PTS = withCoords.map(loc => {
+    const { x, y } = pixelOf(loc.lat, loc.lng);
+    return { loc, x, y };
+  });
+
+  const sortedForNum = [...withCoords].sort((a,b) =>
+    (a.local||a.endereco).localeCompare(b.local||b.endereco, 'pt-BR', {sensitivity:'base'}));
+  alphaNum = {};
+  sortedForNum.forEach((loc,i) => { alphaNum[loc.id] = i+1; });
+
+  renderLocSelect();
+  startTour();
+}
+boot();
+</script>
+</body>
+</html>

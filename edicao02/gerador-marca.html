@@ -1,0 +1,1322 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<!-- ferramentas da Edição II em construção: fora do Google até ficarem prontas -->
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Gerador de Marca — Circuito de Ateliês do Centro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+  :root{
+    --serif: 'Instrument Serif', Georgia, 'Iowan Old Style', 'Times New Roman', ui-serif, serif;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    /* Inter — usada na UI da ferramenta (títulos, controles). O serif
+       (Instrument Serif) fica só onde a própria marca/arte gerada mostra
+       "Ateliês abertos" e as datas — não na interface da ferramenta. */
+    --sans-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --ink:#111; --line: rgba(0,0,0,0.15); --gray:#6b6b6b; --hover:#f0f0f0; --paper:#fff;
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; color:var(--ink); font-family:var(--sans); background:var(--paper); }
+  a{ color:inherit; text-decoration:none; }
+  button, select{ font:inherit; touch-action:manipulation; }
+
+  .nav{ display:flex; gap:2px; font-family:var(--mono); font-size:0.75rem;
+        background:#f4f4f4; border:1px solid var(--line); border-radius:999px; padding:3px; width:max-content; margin-bottom:1.6rem; }
+  .nav a{ padding:0.5rem 0.9rem; border-radius:999px; color:var(--gray); position:relative; z-index:0; }
+  /* núcleo sólido desfocado atrás do texto — mesma técnica dos pins do
+     site principal (ver .pin::before, index.html) — em vez de fundo
+     chapado com borda dura */
+  .nav a.active::before{ content:''; position:absolute; inset:0; border-radius:999px;
+                          background:#111; filter:blur(1.5px); z-index:-1; }
+  .nav a.active{ color:#fff; }
+  .nav a:not(.active):hover{ background:var(--hover); color:var(--ink); }
+
+  .wrap{ display:grid; grid-template-columns:400px 1fr; min-height:100vh; }
+  @media (max-width:900px){ .wrap{ grid-template-columns:1fr; } }
+
+  .panel{ padding:calc(1.6rem + env(safe-area-inset-top)) 1.6rem 2rem; border-right:1px solid var(--line);
+          overflow-y:auto; max-height:100vh; }
+  @media (max-width:900px){ .panel{ border-right:none; border-bottom:1px solid var(--line); max-height:none; } }
+
+  h1{ font-family:var(--sans-display); font-weight:400; font-size:2.1rem; line-height:1.05; margin:0 0 0.2rem; }
+  .sub{ font-family:var(--mono); font-size:0.79rem; color:var(--gray); margin-bottom:1.6rem; }
+
+  .field{ margin-bottom:1.6rem; }
+  .field label{ display:block; font-family:var(--mono); font-size:0.73rem; text-transform:uppercase;
+                letter-spacing:0.04em; color:var(--gray); margin-bottom:0.5rem; }
+
+  .row-btns{ display:flex; gap:0.5rem; flex-wrap:wrap; }
+  /* cantos arredondados + o mesmo núcleo desfocado dos pins do site
+     principal (ver .pin::before, index.html): sem borda — o preenchimento
+     (cinza parado, preto quando ativo/hover) é o próprio ::before desfocado
+     por trás do texto. */
+  .btn{ position:relative; z-index:0; font-family:var(--mono); font-size:0.79rem; color:var(--ink);
+        background:none; border:none;
+        padding:0.6rem 0.9rem; cursor:pointer; border-radius:8px; transition:color 0.15s ease; }
+  .btn::before{ content:''; position:absolute; inset:0; border-radius:8px;
+                background:#e4e4e4; filter:blur(3px); z-index:-1; transition:background 0.15s ease; }
+  .btn:hover{ color:#fff; }
+  .btn:hover::before{ background:var(--ink); }
+  .btn.active{ color:#fff; }
+  .btn.active::before{ background:var(--ink); }
+  .btn.primary{ color:#fff; flex:1; padding:0.85rem; font-size:0.83rem; }
+  .btn.primary::before{ background:var(--ink); }
+  .btn.primary:hover{ opacity:0.8; }
+  .btn:disabled{ opacity:0.35; cursor:default; pointer-events:none; }
+
+  .checklist{ max-height:360px; overflow-y:auto; border:1px solid var(--line); }
+  .check-row{ display:flex; align-items:baseline; gap:0.6rem; padding:0.55rem 0.7rem; border-bottom:1px solid var(--line); cursor:pointer; }
+  .check-row:last-child{ border-bottom:none; }
+  .check-row:hover{ background:var(--hover); }
+  .check-row input{ margin-top:0.15rem; accent-color:var(--ink); }
+  .check-row .cname{ font-family:var(--sans); font-size:0.86rem; line-height:1.3; }
+  .check-row .cname small{ display:block; font-family:var(--mono); font-size:0.68rem; color:var(--gray); margin-top:0.1rem; }
+  .check-order{ font-family:var(--mono); font-size:0.68rem; color:var(--gray); margin-left:auto; flex-shrink:0; }
+
+  .count-note{ font-family:var(--mono); font-size:0.73rem; color:var(--gray); margin-top:0.5rem; line-height:1.4; }
+  .status{ font-family:var(--mono); font-size:0.75rem; color:var(--gray); margin-top:0.9rem; min-height:1.2em; line-height:1.4; }
+  .status.error{ color:#9A3324; }
+
+  .stage{ display:flex; align-items:center; justify-content:center; padding:2.4rem; }
+  .canvas-frame{ width:min(74vh, 100%); max-width:640px; aspect-ratio:1/1; border:1px solid var(--line);
+                 box-shadow:0 12px 40px rgba(0,0,0,0.08); background:#fff; }
+  #art{ width:100%; height:100%; display:block; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="panel">
+    <div class="nav">
+      <a href="gerador-marca.html" class="active">marca</a>
+      <a href="gerador-mascara.html">post</a>
+      <a href="gerador-video.html">vídeo</a>
+      <a href="gerador-impresso.html">impresso</a>
+    </div>
+
+    <h1>Gerador de<br>Marca</h1>
+    <div class="sub">Circuito de Ateliês do Centro · vetorial (SVG)</div>
+
+    <div class="field">
+      <label>Tipo</label>
+      <div class="row-btns">
+        <button class="btn active" id="mode-simbolo">símbolo</button>
+        <button class="btn" id="mode-completa">marca completa</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Cores</label>
+      <div class="row-btns">
+        <button class="btn active" id="theme-degrade">degradê</button>
+        <button class="btn" id="theme-claro">fita preta</button>
+        <button class="btn" id="theme-escuro">fita branca</button>
+      </div>
+    </div>
+
+    <div class="field" id="orient-field" style="display:none;">
+      <label>Orientação</label>
+      <div class="row-btns">
+        <button class="btn" id="orient-vertical">vertical</button>
+        <button class="btn active" id="orient-horizontal">horizontal</button>
+      </div>
+    </div>
+
+    <div class="field" id="completa-pins-field" style="display:none;">
+      <label>Pontos dos ateliês</label>
+      <div class="row-btns">
+        <button class="btn active" id="completa-pins-on">mostrar</button>
+        <button class="btn" id="completa-pins-off">esconder</button>
+      </div>
+    </div>
+
+    <div id="simbolo-fields">
+      <div class="field">
+        <label>Pontos dos ateliês</label>
+        <div class="row-btns">
+          <button class="btn active" id="pins-on">mostrar</button>
+          <button class="btn" id="pins-off">esconder</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Texto na linha</label>
+        <div class="row-btns">
+          <button class="btn active" id="text-off">sem texto</button>
+          <button class="btn" id="text-on">com texto</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Traçado</label>
+      <div class="count-note" id="count-note">a cobrinha sempre passa por todos os ateliês, em uma ordem nova a cada geração</div>
+      <div class="row-btns" style="margin-top:0.7rem;">
+        <button class="btn primary" id="btn-shuffle" style="flex:1;">gerar nova</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Exportar</label>
+      <div class="row-btns">
+        <button class="btn primary" id="btn-download-svg">SVG</button>
+        <button class="btn primary" id="btn-download-png">PNG</button>
+        <button class="btn primary" id="btn-download-pdf">PDF</button>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="canvas-frame" id="canvas-frame">
+      <svg id="art" viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   dados
+   ============================================================ */
+const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/1Zjux0r3uVJ8ua1ZXpWd68lOSP5Kj0XkU/gviz/tq?tqx=out:csv&sheet=Circuito';
+const LOGICAL = 1000;
+const FONT_IMPORT = "https://fonts.googleapis.com/css2?family=Inter:wght@350&family=Instrument+Serif:ital@0;1&display=swap";
+const SANS_DISPLAY = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+const EVENT_TITLE = 'Circuito de Ateliês do Centro'; // usado só no modo "símbolo" (fita seguindo o traçado)
+// marca completa: núcleo tipográfico novo — label pequeno em caixa alta
+// (Inter) acima de uma linha só combinando o nome do evento (serifado,
+// normal) com a data (serifado, itálico)
+const EVENT_LABEL = 'CIRCUITO DE ATELIÊS DO CENTRO';
+const EVENT_TAGLINE = 'Ateliês abertos';
+const EVENT_DATES = '18 – 19 de Setembro';
+// vertical: label quebrado em 2 linhas fixas (não é reflow automático)
+const LABEL_LINE1_V = 'CIRCUITO DE';
+const LABEL_LINE2_V = 'ATELIÊS DO CENTRO';
+
+// estimativa de largura do texto (fontes serifadas ~0.52× o tamanho por
+// caractere) — só pra centralizar a composição, não precisa ser exata
+const measureCanvas = document.createElement('canvas');
+const measureCtx = measureCanvas.getContext('2d');
+function estimateTextWidth(text, fontSize){
+  measureCtx.font = `${fontSize}px 'Instrument Serif', Georgia, serif`;
+  return measureCtx.measureText(text).width;
+}
+function estimateSansWidth(text, fontSize){
+  measureCtx.font = `350 ${fontSize}px ${SANS_DISPLAY}`;
+  return measureCtx.measureText(text).width;
+}
+
+// marca completa — núcleo tipográfico compartilhado entre vertical e
+// horizontal (mesmo tamanho de fonte nos dois — só a escala/posição do
+// símbolo muda). Razão calibrada pelos valores de referência do design:
+// sans 25pt / serifado 33.5pt ≈ 0,7463
+const TITLE_SIZE = 64; // linha serifada "Ateliês abertos ... data"
+const LABEL_SIZE = TITLE_SIZE * (25/33.5); // ≈ 47.76 — label sans-serif em caixa alta
+const LABEL_GAP_BASE = 58 * 1.1; // espaço entre as duas linhas, +10% (comum às duas orientações)
+
+// vertical: bloco de texto inteiro 20% menor que o núcleo "cheio" (label,
+// linha principal e o espaço entre elas), alinhado à esquerda pela borda
+// do símbolo — só o tamanho muda, a posição x é sempre MARK_BOX_V.x
+const V_TEXT_SCALE = 0.8;
+const LABEL_SIZE_V = LABEL_SIZE * V_TEXT_SCALE;
+const TITLE_SIZE_V = TITLE_SIZE * V_TEXT_SCALE;
+const LABEL_GAP_V = LABEL_GAP_BASE * V_TEXT_SCALE; // espaço entre o bloco do label e o bloco do título
+const LABEL_LINE_GAP_V = LABEL_SIZE_V * 1.05; // entrelinha dentro do label (2 linhas)
+const TITLE_LINE_GAP_V = TITLE_SIZE_V * 0.95; // entrelinha dentro do título (2 linhas)
+
+// vertical: símbolo grande acima, texto embaixo (4 linhas: label em 2 linhas
+// + título em 2 linhas — nome do evento / data), grupo inteiro centralizado
+// no artboard
+const SYMBOL_V_SIZE = 720;
+const SYMBOL_V_STROKE = 38;
+// GAP_V: só usado pra estimar a altura do grupo inteiro (símbolo+texto) e
+// centralizar essa caixa no artboard ANTES de saber o traçado real — o
+// traçado é sorteado aleatoriamente a cada "gerar nova marca" e quase nunca
+// preenche a caixa (fillFraction 0.97) até a borda de verdade, então usar
+// esse valor pra POSICIONAR o texto de fato deixava uma folga real de até
+// ~100px entre o traçado e a tipografia (variava a cada sorteio). A posição
+// final de verdade é recalculada em recomputeVerticalTextLayout(), chamada
+// de dentro de generateCompleteMark() depois que o traçado real existe —
+// ver TEXT_TOP_V/TITLE_X_V abaixo, que só guardam uma estimativa inicial.
+const GAP_V = -20;
+const TEXT_BLOCK_H_V = (LABEL_SIZE_V*0.72) + LABEL_LINE_GAP_V + LABEL_GAP_V + TITLE_LINE_GAP_V + (TITLE_SIZE_V*0.25);
+const GROUP_H_V = SYMBOL_V_SIZE + GAP_V + TEXT_BLOCK_H_V;
+const GROUP_TOP_V = (LOGICAL - GROUP_H_V) / 2;
+const MARK_BOX_V = { x: (LOGICAL - SYMBOL_V_SIZE)/2, y: GROUP_TOP_V, w: SYMBOL_V_SIZE, h: SYMBOL_V_SIZE };
+// distância visual de verdade entre a ponta de baixo/esquerda do traçado
+// real e a tipografia — pequena de propósito, pra ficar bem próximo
+const TEXT_GAP_V = 14;
+// valores iniciais (estimativa, caixa teórica) — substituídos por
+// recomputeVerticalTextLayout() assim que o traçado real é gerado
+let TEXT_TOP_V = MARK_BOX_V.y + SYMBOL_V_SIZE + GAP_V;
+let LABEL1_V_Y = TEXT_TOP_V + LABEL_SIZE_V*0.72;
+let LABEL2_V_Y = LABEL1_V_Y + LABEL_LINE_GAP_V;
+let TITLE1_V_Y = LABEL2_V_Y + LABEL_GAP_V;
+let TITLE2_V_Y = TITLE1_V_Y + TITLE_LINE_GAP_V;
+// bloco de texto inteiro centralizado no centro horizontal real do
+// traçado (não o da caixa teórica) — mas cada linha continua alinhada
+// pela ESQUERDA a partir dessa mesma borda esquerda do bloco (rente à
+// esquerda, não centralizada linha a linha — "CIRCUITO DE" é bem mais
+// curta que "ATELIÊS DO CENTRO", centralizar cada linha separada ficaria
+// mais torto). TITLE_X_V é a borda esquerda do bloco, calculada a partir
+// do centro real do traçado menos a metade da linha mais larga
+let TITLE_X_V = MARK_BOX_V.x;
+// chamada depois que completeMarkLegs (traçado real, já com o fit
+// aplicado) existe — reposiciona o bloco de texto rente à ponta de baixo
+// de verdade do traçado daquela geração específica (vertical) e
+// centralizado (como bloco) no centro horizontal real dele (horizontal)
+// — um pino que sobre mais pra direita, embaixo, ficava longe do bloco de
+// texto quando ele começava lá na ponta esquerda extrema do traçado
+function recomputeVerticalTextLayout(legs){
+  const pts = legs.flat();
+  if (!pts.length) return;
+  const realMinX = Math.min(...pts.map(p => p.x));
+  const realMaxX = Math.max(...pts.map(p => p.x));
+  const realMaxY = Math.max(...pts.map(p => p.y));
+  const realCenterX = (realMinX+realMaxX)/2;
+  const blockW = Math.max(
+    estimateSansWidth(LABEL_LINE1_V, LABEL_SIZE_V),
+    estimateSansWidth(LABEL_LINE2_V, LABEL_SIZE_V),
+    estimateTextWidth(EVENT_TAGLINE, TITLE_SIZE_V),
+    estimateTextWidth(EVENT_DATES, TITLE_SIZE_V)
+  );
+  TITLE_X_V = realCenterX - blockW/2;
+  TEXT_TOP_V = realMaxY + TEXT_GAP_V;
+  LABEL1_V_Y = TEXT_TOP_V + LABEL_SIZE_V*0.72;
+  LABEL2_V_Y = LABEL1_V_Y + LABEL_LINE_GAP_V;
+  TITLE1_V_Y = LABEL2_V_Y + LABEL_GAP_V;
+  TITLE2_V_Y = TITLE1_V_Y + TITLE_LINE_GAP_V;
+}
+
+// horizontal: símbolo menor ao lado, mesmo núcleo tipográfico "cheio" (só a
+// vertical fica menor); composição inteira ampliada/centralizada no
+// artboard no fim (scaleUp)
+const SYMBOL_H_SIZE = 420;
+const SYMBOL_H_STROKE = 20;
+const GAP_H = 30;
+let TEXT_W_H, TOTAL_W_H, START_X_H, MARK_BOX_H, TITLE_X_H, LABEL_Y_H, TITLE_Y_H;
+function computeHorizontalLayout(){
+  TEXT_W_H = Math.max(estimateSansWidth(EVENT_LABEL, LABEL_SIZE), estimateTextWidth(`${EVENT_TAGLINE} ${EVENT_DATES}`, TITLE_SIZE));
+  TOTAL_W_H = SYMBOL_H_SIZE + GAP_H + TEXT_W_H;
+  START_X_H = Math.max(15, (LOGICAL - TOTAL_W_H) / 2);
+  MARK_BOX_H = { x: START_X_H, y: LOGICAL/2 - SYMBOL_H_SIZE/2, w: SYMBOL_H_SIZE, h: SYMBOL_H_SIZE };
+  TITLE_X_H = START_X_H + SYMBOL_H_SIZE + GAP_H;
+  LABEL_Y_H = LOGICAL/2 - 8;
+  TITLE_Y_H = LABEL_Y_H + LABEL_GAP_BASE;
+}
+computeHorizontalLayout(); // primeira estimativa (fonte de fallback), recalculado depois que a web font carrega de verdade
+
+function parseCSV(text){
+  const rows = []; let row = []; let field = ''; let inQuotes = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (inQuotes){
+      if (c === '"'){ if (text[i+1] === '"'){ field += '"'; i++; } else { inQuotes = false; } }
+      else { field += c; }
+    } else {
+      if (c === '"'){ inQuotes = true; }
+      else if (c === ','){ row.push(field); field = ''; }
+      else if (c === '\r'){ /* ignore */ }
+      else if (c === '\n'){ row.push(field); field = ''; rows.push(row); row = []; }
+      else { field += c; }
+    }
+  }
+  if (field.length || row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+
+// alguns endereços chegam da planilha com coordenada mal digitada (ex:
+// sem separador decimal, tipo "-229115" em vez de "-22,9115") — passar
+// isso direto pra project()/computeProjection() gera NaN em cascata e
+// quebra a marca inteira (nenhum ponto aparece). Em vez disso, tratamos
+// como coordenada ainda não preenchida.
+// valida o FORMATO inteiro (não só o valor numérico) antes de aceitar: sem
+// isso, algo como "-22.917.173" (pontos demais, geralmente formatação de
+// milhar aplicada por engano em cima de uma vírgula decimal original) passa
+// pelo parseFloat, que lê só até o segundo ponto e trunca silenciosamente
+// pra "-22.917" — um valor plausível mas ERRADO, que fica dentro do
+// intervalo válido e por isso não seria pego pelo teste de min/max sozinho.
+function parseCoord(raw, min, max){
+  if (!raw) return null;
+  const normalized = raw.trim().replace(',', '.');
+  if (!/^-?\d{1,3}(\.\d+)?$/.test(normalized)) return null;
+  const n = parseFloat(normalized);
+  return (isNaN(n) || n < min || n > max) ? null : n;
+}
+
+// coordenadas curadas à mão pros endereços já confirmados — mesmo
+// princípio das estações de metrô/VLT (curadas no código, sem depender de
+// serviço externo): evita depender de Latitude/Longitude digitado certo na
+// planilha (a formatação de célula do Sheets já corrompeu esses valores
+// mais de uma vez — vírgula decimal virando separador de milhar) e evita
+// geocodificação ao vivo (lenta, ~1.1s por endereço) pros endereços mais
+// comuns. Endereço NOVO que ainda não estiver aqui cai automaticamente no
+// comportamento de sempre (lê Latitude/Longitude da planilha, ou
+// geocodifica via Nominatim se estiver vazio) — nada quebra, só não fica
+// com essa otimização até alguém adicionar aqui. Só edita quem mexe no
+// código (não é editável pela planilha).
+const CURATED_COORDS = {
+  'Arco do Telles, 17 - Pça XV': { lat: -22.9027582, lng: -43.1746864 },
+  'Av. Churchill 94, 4o andar': { lat: -22.9079936, lng: -43.1703966 }, // corrigido: reaudit — batia exato com o prédio real (Ministério Público do Trabalho), ~220m do valor antigo
+  'Av. Erasmo Braga 255, Sobreloja': { lat: -22.9056853, lng: -43.1744404 },
+  'Av. Marechal Floriano 143': { lat: -22.9024075, lng: -43.1853374 },
+  'Av. Nilo Peçanha 50, 2201': { lat: -22.9060475, lng: -43.1776024 },
+  'Av. Presidente Vargas 509/1603': { lat: -22.902087, lng: -43.180236 }, // corrigido: reaudit — batia exato com o prédio real (Edifício Montreal), ~360m do valor antigo
+  'Av. Rio Branco 277': { lat: -22.9118133, lng: -43.1747917 },
+  'Avenida Beira Mar 216': { lat: -22.9105342, lng: -43.1704502 },
+  'Avenida Franklin Roosevelt 39': { lat: -22.9096441, lng: -43.1714199 },
+  'Avenida Treze de Maio, nº 13, 1909': { lat: -22.9090323, lng: -43.1771338 },
+  'Largo de Santa Rita 6, sobrado': { lat: -22.8998691, lng: -43.1811527 },
+  'Praça XV de Novembro 34, Sobreloja': { lat: -22.902694, lng: -43.174694 },
+  'Rua Acre 83': { lat: -22.9005015, lng: -43.181881 },
+  'Rua Andre Cavalcanti 108': { lat: -22.914189, lng: -43.1868113 },
+  'Rua Buenos Aires 70, 601': { lat: -22.9022024, lng: -43.1774392 },
+  'Rua Camerino, 59': { lat: -22.9007393, lng: -43.1862836 },
+  'Rua Conde de Lages 27': { lat: -22.9172024, lng: -43.1777996 },
+  'Rua Conde de Lages 44': { lat: -22.9172024, lng: -43.1777996 },
+  'Rua da Alfândega 91': { lat: -22.9025776, lng: -43.1797789 },
+  'Rua da Conceição 105': { lat: -22.9016505, lng: -43.1836073 },
+  'Rua da Quitanda 3': { lat: -22.9053821, lng: -43.1760508 },
+  'Rua da quitanda 3': { lat: -22.9054597, lng: -43.1760521 },
+  'Rua do Passeio 2': { lat: -22.9125195, lng: -43.1754608 },
+  'Rua do Rosário 104, 4º andar': { lat: -22.9026452, lng: -43.1777889 },
+  'Rua do Russel, 300': { lat: -22.9233172, lng: -43.1728138 },
+  'Rua do Senado 227': { lat: -22.9091948, lng: -43.1846348 }, // corrigido: reaudit — match exato com o número da casa, ~490m do valor antigo
+  'Rua dos invalidos 27, sobrado': { lat: -22.9090507, lng: -43.1856628 },
+  'Rua dos Inválidos 08': { lat: -22.913504, lng: -43.1842394 },
+  'Rua Luis de Camões 42': { lat: -22.9055693, lng: -43.1822654 },
+  'Rua Luís de Camões 02, sobrado': { lat: -22.904813, lng: -43.1811294 },
+  'Rua Mayrink Veiga 6, 11º andar': { lat: -22.899271, lng: -43.180383 },
+  'Rua Sara, 82': { lat: -22.9008919, lng: -43.2041747 },
+  'Rua Luís de Camões 75': { lat: -22.9055693, lng: -43.1822654 },
+  'Rua Sarah, 34': { lat: -22.9013783, lng: -43.2044414 }, // corrigido: célula com lat/lng corrompida pela planilha ("-229.013.783"), caiu no geocoding automático e resolveu em Nilópolis por engano
+  'Rua da Lapa 102': { lat: -22.9155886, lng: -43.1777324 }, // corrigido: geocodificação automática (com o sufixo "Centro" na busca) resolvia no Centro Histórico de Paraty, não no Centro do Rio — "Centro" bateu com o nome do bairro de lá
+  'Av. Gomes Freire, 33': { lat: -22.9116751, lng: -43.1835037 }, // Ateliê 2050 LAPA — endereço novo, geocodado (trecho da Av. Gomes Freire na Lapa)
+  'Rua Conde de Lages ,27': { lat: -22.9172024, lng: -43.1777996 }, // mesma coordenada de "Rua Conde de Lages 27" — variação de formatação na planilha (vírgula antes do número)
+  'Rua do Russel, 300 Edificio Lage': { lat: -22.9233172, lng: -43.1728138 }, // mesma coordenada de "Rua do Russel, 300" — erro de digitação na planilha juntou o nome do prédio (deveria estar em Local/Coletivo) ao endereço
+  'Av. Mem de Sá, 33': { lat: -22.9106465, lng: -43.1842689 }, // 2050 LAPA — célula de lat/lng corrompida pela planilha, geocodado e confirmado
+  'Rua Miguel Couto, 98': { lat: -22.900923, lng: -43.180354 }, // corrigido: célula corrompida pela planilha ("-22.900.923"/"-43.180.354")
+  'Rua do Senado 338': { lat: -22.9116961314177, lng: -43.1926349617462 }, // corrigido: célula bem corrompida pela planilha ("-22.911.696.131.417.700")
+  'Rua Camerino, 57': { lat: -22.9007393, lng: -43.1862836 }, // mesma coordenada do vizinho já curado "Rua Camerino, 59"
+  'R. Carlos Sampaio, 47': { lat: -22.9131142, lng: -43.1882705 }, // geocodado — confiança média, 2 candidatos ~250m diferentes dentro do Centro
+  'Avenida Beira Mar 262': { lat: -22.910610, lng: -43.170899 }, // corrigido: reclamação de morador (pino parecia ficar antes do 216, deveria vir depois) — interpolado a partir de números de porta REAIS mapeados no OpenStreetMap na mesma via (216, confirmado certo, e 280), não geocodificação de texto livre
+  'Rua México 164': { lat: -22.9071644, lng: -43.1757713 },
+  'Rua México 31': { lat: -22.9114856, lng: -43.1743552 },
+  'Rua Pedro Ernesto 56': { lat: -22.8960326, lng: -43.1936254 },
+  'Rua Pedro Ernesto 56 - Gamboa': { lat: -22.8961902, lng: -43.1935285 },
+  'Rua Teixeira de Freitas 5': { lat: -22.914568, lng: -43.176575 },
+  'Rua Uruguaiana 10': { lat: -22.9061872, lng: -43.1785202 },
+  'Rua Álvaro Alvim 21, 18º andar': { lat: -22.9115713, lng: -43.1761788 },
+  'Travessa do Paço 23': { lat: -22.904291, lng: -43.1733626 },
+};
+
+// endereços deliberadamente fora do traçado decorativo (marca/fita) —
+// continuam aparecendo normalmente em tudo mais (mapa do site, numeração,
+// lista de artistas). Hoje só usado pro "1/4 Coletivo de Arte" (Rua do
+// Russel, 300): geograficamente bem mais distante do resto do Centro,
+// puxava sozinho o núcleo denso do traçado pra fora do centro visual da
+// composição, sobrepondo o título — decisão de design do Eduardo (testado
+// tentar recentralizar automaticamente, não ficou bom), não bug de código.
+const EXCLUDE_FROM_MARK = new Set([
+  'Rua do Russel, 300',
+  'Rua do Russel, 300 Edificio Lage', // mesmo endereço — texto na planilha às vezes vem com o nome do prédio junto (erro de digitação, deveria estar em Local/Coletivo)
+]);
+
+async function loadLocationsFromSheet(){
+  const res = await fetch(`${SHEET_CSV_URL}&_=${Date.now()}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const text = await res.text();
+  const table = parseCSV(text).filter(r => r.some(c => c !== undefined && c.trim() !== ''));
+  if (table.length < 2) throw new Error('planilha vazia');
+  const headers = table[0].map(h => h.trim());
+  const hIdx = {}; headers.forEach((h,i)=>hIdx[h]=i);
+  const get = (row, name) => { const i = hIdx[name]; return (i!=null && row[i]!=null) ? row[i].trim() : ''; };
+  const locMap = {}; const order = [];
+  table.slice(1).forEach(row => {
+    const local = get(row,'Local / Coletivo');
+    const endereco = get(row,'Endereço');
+    const nome = get(row,'Nome do Artista');
+    if (!endereco && !nome) return;
+    const latRaw = get(row,'Latitude');
+    const lngRaw = get(row,'Longitude');
+    const key = endereco;
+    if (!locMap[key]){
+      locMap[key] = {
+        id: 'loc' + order.length, local, endereco,
+        lat: CURATED_COORDS[endereco] ? CURATED_COORDS[endereco].lat : parseCoord(latRaw, -90, 90),
+        lng: CURATED_COORDS[endereco] ? CURATED_COORDS[endereco].lng : parseCoord(lngRaw, -180, 180)
+      };
+      order.push(key);
+    }
+  });
+  return order.map(k => locMap[k]);
+}
+
+/* ============================================================
+   posiciona os pontos de acordo com as coordenadas reais — só
+   geometria, sem nenhum mapa desenhado
+   ============================================================ */
+function project(lat, lon){
+  const x = (lon + 180) / 360;
+  const rad = lat * Math.PI/180;
+  const y = (1 - Math.log(Math.tan(rad) + 1/Math.cos(rad)) / Math.PI) / 2;
+  return { x, y };
+}
+function expandBounds(b, factor){
+  const cLat = (b.minLat+b.maxLat)/2, cLng = (b.minLng+b.maxLng)/2;
+  const spanLat = Math.max((b.maxLat-b.minLat)*factor, 0.002);
+  const spanLng = Math.max((b.maxLng-b.minLng)*factor, 0.002);
+  return { minLat:cLat-spanLat/2, maxLat:cLat+spanLat/2, minLng:cLng-spanLng/2, maxLng:cLng+spanLng/2 };
+}
+let proj = null;
+function computeProjection(bounds, W, H, margin, padFactor){
+  const expanded = expandBounds(bounds, padFactor);
+  const p1 = project(expanded.maxLat, expanded.minLng);
+  const p2 = project(expanded.minLat, expanded.maxLng);
+  const worldW = p2.x - p1.x, worldH = p2.y - p1.y;
+  const scale = Math.min((W - margin*2)/worldW, (H - margin*2)/worldH);
+  const offsetX = (W - worldW*scale)/2, offsetY = (H - worldH*scale)/2;
+  return { p1, scale, offsetX, offsetY };
+}
+function pixelOf(lat, lon){
+  const p = project(lat, lon);
+  return { x: proj.offsetX + (p.x - proj.p1.x)*proj.scale, y: proj.offsetY + (p.y - proj.p1.y)*proj.scale };
+}
+
+/* ============================================================
+   caminho reto/curvo entre dois pontos
+   ============================================================ */
+// encaixa qualquer nuvem de pontos numa caixa alvo, centralizada
+function computeFitTransform(points, box, fillFraction){
+  const xs = points.map(p=>p.x), ys = points.map(p=>p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  const w = (maxX-minX) || 1, h = (maxY-minY) || 1;
+  const scale = Math.min(box.w*fillFraction/w, box.h*fillFraction/h);
+  const cx = (minX+maxX)/2, cy = (minY+maxY)/2;
+  const boxCx = box.x + box.w/2, boxCy = box.y + box.h/2;
+  return { scale, cx, cy, boxCx, boxCy };
+}
+function applyFitTransform(points, t){
+  return points.map(p => ({ x: t.boxCx + (p.x-t.cx)*t.scale, y: t.boxCy + (p.y-t.cy)*t.scale }));
+}
+function fitPointsToBox(points, box, fillFraction){
+  return applyFitTransform(points, computeFitTransform(points, box, fillFraction));
+}
+
+function buildLegPath(a, b){
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  if (Math.random() < 0.35 || len < 90){
+    return [ { x:a.x, y:a.y }, { x:b.x, y:b.y } ];
+  }
+  const nx = -dy/len, ny = dx/len;
+  const side = Math.random() < 0.5 ? 1 : -1;
+  const offset = len * (0.08 + Math.random()*0.14) * side;
+  const mx = (a.x+b.x)/2 + nx*offset;
+  const my = (a.y+b.y)/2 + ny*offset;
+  const N = Math.max(18, Math.round(len/16));
+  const pts = [];
+  for (let i=0;i<=N;i++){
+    const t = i/N;
+    const it = 1-t;
+    pts.push({
+      x: it*it*a.x + 2*it*t*mx + t*t*b.x,
+      y: it*it*a.y + 2*it*t*my + t*t*b.y
+    });
+  }
+  return pts;
+}
+function pathLength(points){
+  let len = 0;
+  for (let i=1;i<points.length;i++) len += Math.hypot(points[i].x-points[i-1].x, points[i].y-points[i-1].y);
+  return len;
+}
+function pointAtDistance(points, dist){
+  let d = 0;
+  for (let i=1;i<points.length;i++){
+    const seg = Math.hypot(points[i].x-points[i-1].x, points[i].y-points[i-1].y);
+    if (d+seg >= dist){
+      const t = seg === 0 ? 0 : (dist-d)/seg;
+      return {
+        x: points[i-1].x + (points[i].x-points[i-1].x)*t,
+        y: points[i-1].y + (points[i].y-points[i-1].y)*t,
+        angle: Math.atan2(points[i].y-points[i-1].y, points[i].x-points[i-1].x)
+      };
+    }
+    d += seg;
+  }
+  const last = points[points.length-1];
+  return { x:last.x, y:last.y, angle:0 };
+}
+
+/* ============================================================
+   medição de largura de caractere — usa um canvas escondido só
+   como "régua" (nunca é desenhado nem exportado); o resultado
+   final continua sendo texto SVG de verdade, vetorial
+   ============================================================ */
+function charWidth(ch, fontSize, fontFamily, weight, italic){
+  measureCtx.font = `${italic ? 'italic ' : ''}${weight ? weight+' ' : ''}${fontSize}px ${fontFamily || "'Instrument Serif', Georgia, serif"}`;
+  return measureCtx.measureText(ch).width;
+}
+
+// mede a altura real do "x" (aproxima a altura-x) numa fonte/peso/tamanho —
+// usado pra igualar visualmente o tamanho do texto sem serifa (Inter) ao
+// tamanho do texto serifado (Instrument Serif) quando alternam na fita, já
+// que fontes diferentes têm proporções diferentes entre o tamanho nominal
+// e a altura-x de verdade
+function measureXMetrics(fontSize, fontFamily, weight){
+  measureCtx.font = `${weight ? weight+' ' : ''}${fontSize}px ${fontFamily}`;
+  const m = measureCtx.measureText('x');
+  return { ascent: m.actualBoundingBoxAscent, descent: m.actualBoundingBoxDescent };
+}
+
+function buildOpenPathD(points){
+  if (points.length < 2) return '';
+  let d = 'M' + points[0].x.toFixed(2) + ' ' + points[0].y.toFixed(2) + ' ';
+  for (let i = 1; i < points.length; i++) d += 'L' + points[i].x.toFixed(2) + ' ' + points[i].y.toFixed(2) + ' ';
+  return d;
+}
+
+function escapeXML(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ============================================================
+   fita + texto — gera marcação SVG (path curto + <text>) por
+   caractere, sempre na ordem do caminho, pra que trechos mais
+   novos cubram os mais antigos nos cruzamentos
+   ============================================================ */
+// só a fita, sem nenhum texto por cima — cada perna vira um traço
+// único e contínuo, na mesma ordem (perna nova cobre a antiga nos
+// cruzamentos, igual à versão com texto)
+function buildRibbonOnlySVG(legs, ribbonWidth, ribbonColor){
+  let out = '';
+  legs.forEach(points => {
+    if (points.length < 2) return;
+    let pathD = 'M' + points[0].x.toFixed(2) + ' ' + points[0].y.toFixed(2) + ' ';
+    for (let i = 1; i < points.length; i++){
+      pathD += 'L' + points[i].x.toFixed(2) + ' ' + points[i].y.toFixed(2) + ' ';
+    }
+    const stroke = currentTheme === 'degrade' ? legStrokeAttr(points[0], points[points.length-1], null) : ribbonColor;
+    out += `<path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="${ribbonWidth}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  });
+  return out;
+}
+
+const RIBBON_SERIF_FONT = "'Instrument Serif', Georgia, serif";
+const RIBBON_SEP = '   ·   ';
+
+// alterna o nome do evento em duas tipografias (sem serifa/caixa alta, com
+// serifa) — os tamanhos são calculados pra terem a MESMA altura-x visual
+// (fontes diferentes têm proporções diferentes entre o tamanho nominal e a
+// altura-x real), e cada um ganha um dy próprio pra ficar centralizado na
+// fita, já que o "centro" de cada fonte não cai exatamente no mesmo lugar
+// em relação à linha de base
+function buildRibbonRuns(serifFontSize){
+  const serifMetrics = measureXMetrics(serifFontSize, RIBBON_SERIF_FONT);
+  const sansMetricsAtSerifSize = measureXMetrics(serifFontSize, SANS_DISPLAY, '350');
+  // altura-x igualada e depois 15% menor, a pedido — fica um pouco mais
+  // discreta que o texto serifado em vez de exatamente do mesmo tamanho
+  const sansFontSize = serifFontSize * (serifMetrics.ascent / sansMetricsAtSerifSize.ascent) * 0.85;
+  const sansMetrics = measureXMetrics(sansFontSize, SANS_DISPLAY, '350');
+  const serifDy = (serifMetrics.ascent - serifMetrics.descent) / 2;
+  const sansDy = (sansMetrics.ascent - sansMetrics.descent) / 2;
+  return [
+    { text: EVENT_LABEL, fontFamily: SANS_DISPLAY, weight:'350', fontSize: sansFontSize, dy: sansDy },
+    { text: RIBBON_SEP, fontFamily: SANS_DISPLAY, weight:'350', fontSize: sansFontSize, dy: sansDy },
+    { text: `${EVENT_TAGLINE} `, fontFamily: RIBBON_SERIF_FONT, weight:'400', fontSize: serifFontSize, dy: serifDy },
+    { text: EVENT_DATES, fontFamily: RIBBON_SERIF_FONT, weight:'400', italic:true, fontSize: serifFontSize, dy: serifDy },
+    { text: RIBBON_SEP, fontFamily: RIBBON_SERIF_FONT, weight:'400', fontSize: serifFontSize, dy: serifDy }
+  ];
+}
+
+function buildRibbonAndTextSVG(runs, legs, ribbonWidth, ribbonColor, textColor){
+  const chars = [];
+  runs.forEach(run => { for (const ch of run.text) chars.push({ ch, run }); });
+  let out = '';
+  let charPos = 0; // continua entre pernas, pra frase não reiniciar a cada trecho
+
+  legs.forEach(points => {
+    if (points.length < 2) return;
+    const total = pathLength(points);
+    if (total < 4) return;
+
+    // a fita desse trecho é um traço único e contínuo — sem costuras.
+    // Pernas são desenhadas em ordem, então uma perna mais nova cobre
+    // fisicamente uma mais antiga onde elas se cruzam — a sensação de
+    // fita se enrolando em si mesma
+    let pathD = 'M' + points[0].x.toFixed(2) + ' ' + points[0].y.toFixed(2) + ' ';
+    for (let i = 1; i < points.length; i++){
+      pathD += 'L' + points[i].x.toFixed(2) + ' ' + points[i].y.toFixed(2) + ' ';
+    }
+    const stroke = currentTheme === 'degrade' ? legStrokeAttr(points[0], points[points.length-1], null) : ribbonColor;
+    out += `<path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="${ribbonWidth}" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+    let d = 0, safety = 0;
+    while (d < total && safety < 4000){
+      const item = chars[charPos % chars.length];
+      const w = charWidth(item.ch, item.run.fontSize, item.run.fontFamily, item.run.weight, item.run.italic);
+      if (d >= total) break;
+      const pt = pointAtDistance(points, d);
+      const angleDeg = (pt.angle * 180 / Math.PI).toFixed(2);
+      out += `<text x="0" y="${item.run.dy.toFixed(2)}" transform="translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)}) rotate(${angleDeg})" font-family="${item.run.fontFamily}" font-weight="${item.run.weight}" font-style="${item.run.italic ? 'italic' : 'normal'}" font-size="${item.run.fontSize.toFixed(2)}" fill="${textColor}" text-anchor="start">${escapeXML(item.ch)}</text>`;
+      d += w;
+      charPos++;
+      safety++;
+    }
+  });
+
+  return out;
+}
+
+/* ============================================================
+   temas de cor
+   ============================================================ */
+const THEMES = {
+  claro: { bg:'#ffffff', pin:'#111111', pinText:'#ffffff', ribbon:'#111111', text:'rgba(255,255,255,0.95)' },
+  escuro:{ bg:'#111111', pin:'#ffffff', pinText:'#111111', ribbon:'#ffffff', text:'rgba(17,17,17,0.95)' },
+  degrade:{ bg:'#ffffff', pin:'#111111', pinText:'#ffffff', ribbon:'#111111', text:'rgba(120,120,120,0.95)' }
+};
+let currentTheme = 'degrade';
+
+// degradê: cada trecho (perna) ganha um gradiente linear preto→branco,
+// orientado do começo ao fim daquele trecho específico
+let gradientDefs = [];
+let gradientCounter = 0;
+function resetGradients(){ gradientDefs = []; gradientCounter = 0; }
+function legStrokeAttr(a, b, theme){
+  if (currentTheme !== 'degrade') return theme.ribbon;
+  const id = 'grad' + (gradientCounter++);
+  gradientDefs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${a.x.toFixed(2)}" y1="${a.y.toFixed(2)}" x2="${b.x.toFixed(2)}" y2="${b.y.toFixed(2)}"><stop offset="0%" stop-color="#000000"/><stop offset="100%" stop-color="#ffffff"/></linearGradient>`);
+  return `url(#${id})`;
+}
+
+/* ============================================================
+   estado
+   ============================================================ */
+let LOCATIONS = [];
+let PTS = [];
+let alphaNum = {};
+const svgEl = document.getElementById('art');
+const countNote = document.getElementById('count-note');
+const statusEl = document.getElementById('status');
+const canvasFrame = document.getElementById('canvas-frame');
+const themeClaroBtn = document.getElementById('theme-claro');
+const themeEscuroBtn = document.getElementById('theme-escuro');
+const themeDegradeBtn = document.getElementById('theme-degrade');
+
+let selectedOrder = []; // sempre contém TODOS os pontos com coordenada, em ordem embaralhada
+let showPins = true;
+let showText = false;
+let modeMarca = 'simbolo'; // simbolo | completa
+let orientMarca = 'horizontal'; // vertical | horizontal
+let completeMarkLegs = [];
+let completeMarkPins = [];
+let showPinsCompleta = true;
+
+const textOnBtn = document.getElementById('text-on');
+const textOffBtn = document.getElementById('text-off');
+textOnBtn.addEventListener('click', () => { showText = true; textOnBtn.classList.add('active'); textOffBtn.classList.remove('active'); draw(); });
+textOffBtn.addEventListener('click', () => { showText = false; textOffBtn.classList.add('active'); textOnBtn.classList.remove('active'); draw(); });
+
+const pinsOnBtn = document.getElementById('pins-on');
+const pinsOffBtn = document.getElementById('pins-off');
+pinsOnBtn.addEventListener('click', () => { showPins = true; pinsOnBtn.classList.add('active'); pinsOffBtn.classList.remove('active'); draw(); });
+pinsOffBtn.addEventListener('click', () => { showPins = false; pinsOffBtn.classList.add('active'); pinsOnBtn.classList.remove('active'); draw(); });
+
+function setStatus(msg, isError){
+  statusEl.textContent = msg || '';
+  statusEl.classList.toggle('error', !!isError);
+}
+
+function setTheme(t){
+  currentTheme = t;
+  themeClaroBtn.classList.toggle('active', t === 'claro');
+  themeEscuroBtn.classList.toggle('active', t === 'escuro');
+  themeDegradeBtn.classList.toggle('active', t === 'degrade');
+  canvasFrame.style.background = THEMES[t].bg;
+  draw();
+}
+themeClaroBtn.addEventListener('click', () => setTheme('claro'));
+themeEscuroBtn.addEventListener('click', () => setTheme('escuro'));
+themeDegradeBtn.addEventListener('click', () => setTheme('degrade'));
+
+// traçado do modo símbolo — computado só aqui (uma vez por "gerar nova"),
+// não a cada draw(): antes disso, buildContentSVG() chamava buildLegPath()
+// de novo a cada redesenho (troca de tema, mostrar/esconder pontos etc — e
+// não só no clique em "gerar nova"), e como buildLegPath() usa Math.random()
+// pra decidir a curva, a fita mudava de forma sozinha a cada clique em
+// qualquer botão. Também precisa ficar estável pra exportação: o texto
+// (desenhado depois, direto no canvas — ver rasterizeSVG) tem que seguir
+// EXATAMENTE o mesmo traçado da fita do SVG, senão as letras saem
+// flutuando fora da fita
+let simboloLegs = [];
+function computeSimboloLegs(){
+  const selPts = selectedOrder.map(id => PTS.find(p => p.loc.id === id)).filter(Boolean);
+  const legs = [];
+  for (let i = 1; i < selPts.length; i++) legs.push(buildLegPath(selPts[i-1], selPts[i]));
+  simboloLegs = legs;
+}
+function generateNewRoute(){
+  const withCoords = LOCATIONS.filter(l => l.lat != null && l.lng != null && !EXCLUDE_FROM_MARK.has(l.endereco));
+  const shuffled = [...withCoords].sort(() => Math.random()-0.5);
+  selectedOrder = shuffled.map(l => l.id);
+  countNote.textContent = `${selectedOrder.length} ateliês conectados, nesta ordem`;
+  computeSimboloLegs();
+  draw();
+}
+function generateCompleteMark(){
+  const order = [...PTS].sort(() => Math.random()-0.5);
+  const closed = [...order, order[0]];
+  const rawLegs = [];
+  for (let i = 1; i < closed.length; i++){
+    rawLegs.push(buildLegPath(closed[i-1], closed[i]));
+  }
+  const pts = [ { x: closed[0].x, y: closed[0].y } ];
+  rawLegs.forEach(leg => leg.slice(1).forEach(p => pts.push(p)));
+
+  const box = orientMarca === 'vertical' ? MARK_BOX_V : MARK_BOX_H;
+  const t = computeFitTransform(pts, box, 0.97);
+  completeMarkLegs = rawLegs.map(leg => applyFitTransform(leg, t));
+  completeMarkPins = applyFitTransform(order, t).map((p,i) => ({ ...p, loc: order[i].loc }));
+  if (orientMarca === 'vertical') recomputeVerticalTextLayout(completeMarkLegs);
+  draw();
+}
+document.getElementById('btn-shuffle').addEventListener('click', () => {
+  if (modeMarca === 'simbolo') generateNewRoute();
+  else generateCompleteMark();
+});
+
+const modeSimboloBtn = document.getElementById('mode-simbolo');
+const modeCompletaBtn = document.getElementById('mode-completa');
+const simboloFieldsEl = document.getElementById('simbolo-fields');
+const orientFieldEl = document.getElementById('orient-field');
+const orientVerticalBtn = document.getElementById('orient-vertical');
+const orientHorizontalBtn = document.getElementById('orient-horizontal');
+orientVerticalBtn.addEventListener('click', () => {
+  orientMarca = 'vertical';
+  orientVerticalBtn.classList.add('active'); orientHorizontalBtn.classList.remove('active');
+  generateCompleteMark();
+});
+orientHorizontalBtn.addEventListener('click', () => {
+  orientMarca = 'horizontal';
+  orientHorizontalBtn.classList.add('active'); orientVerticalBtn.classList.remove('active');
+  generateCompleteMark();
+});
+
+const completaPinsFieldEl = document.getElementById('completa-pins-field');
+const completaPinsOnBtn = document.getElementById('completa-pins-on');
+const completaPinsOffBtn = document.getElementById('completa-pins-off');
+completaPinsOnBtn.addEventListener('click', () => { showPinsCompleta = true; completaPinsOnBtn.classList.add('active'); completaPinsOffBtn.classList.remove('active'); draw(); });
+completaPinsOffBtn.addEventListener('click', () => { showPinsCompleta = false; completaPinsOffBtn.classList.add('active'); completaPinsOnBtn.classList.remove('active'); draw(); });
+
+modeSimboloBtn.addEventListener('click', () => {
+  modeMarca = 'simbolo';
+  modeSimboloBtn.classList.add('active'); modeCompletaBtn.classList.remove('active');
+  simboloFieldsEl.style.display = 'block';
+  orientFieldEl.style.display = 'none';
+  completaPinsFieldEl.style.display = 'none';
+  draw();
+});
+modeCompletaBtn.addEventListener('click', () => {
+  modeMarca = 'completa';
+  modeCompletaBtn.classList.add('active'); modeSimboloBtn.classList.remove('active');
+  simboloFieldsEl.style.display = 'none';
+  orientFieldEl.style.display = 'block';
+  completaPinsFieldEl.style.display = 'block';
+  if (completeMarkLegs.length < 1) generateCompleteMark();
+  draw();
+});
+
+
+/* ============================================================
+   desenho — monta marcação SVG (texto e formas vetoriais de
+   verdade, não pixel) e injeta no <svg> da tela
+   ============================================================ */
+// mesmo tratamento visual do .pin/.pin::before do site (index.html): sem
+// anel/contorno sólido — miolo com borda suave via blur, na mesma proporção
+// do CSS (inset:2px + blur:2px numa base de 24px de diâmetro/12px de raio),
+// escalada pro raio de cada pino aqui
+function renderPinCircleSVG(cx, cy, r, fill, filterId){
+  const coreR = r * (10/12);
+  return `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${coreR.toFixed(2)}" fill="${fill}" filter="url(#${filterId})"/>`;
+}
+function pinBlurFilterDefSVG(id, r){
+  const blurStd = r * (2/12);
+  return `<defs><filter id="${id}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${blurStd.toFixed(2)}"/></filter></defs>`;
+}
+function renderCompletaPins(pins, strokeWidth, theme, opts){
+  const forExport = opts && opts.forExport;
+  const r = strokeWidth / 2;
+  const fontSize = Math.max(7, r*0.8);
+  const filterId = `pinBlur-${strokeWidth}`;
+  let s = pinBlurFilterDefSVG(filterId, r);
+  pins.forEach(p => {
+    s += renderPinCircleSVG(p.x, p.y, r, theme.pin, filterId);
+    if (!forExport){
+      s += `<text x="${p.x.toFixed(2)}" y="${(p.y+0.5).toFixed(2)}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="${fontSize.toFixed(1)}" fill="${theme.pinText}" text-anchor="middle" dominant-baseline="middle">${String(alphaNum[p.loc.id]).padStart(2,'0')}</text>`;
+    }
+  });
+  return s;
+}
+// exportação: mesmos números de pino, desenhados direto no canvas (bitmap
+// de verdade) — ver comentário grande em rasterizeSVG
+function drawPinNumbersCanvas(cctx, pins, strokeWidth, theme){
+  const r = strokeWidth / 2;
+  const fontSize = Math.max(7, r*0.8);
+  cctx.font = `${fontSize.toFixed(1)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+  cctx.fillStyle = theme.pinText;
+  cctx.textAlign = 'center';
+  cctx.textBaseline = 'middle';
+  pins.forEach(p => {
+    cctx.fillText(String(alphaNum[p.loc.id]).padStart(2,'0'), p.x, p.y+0.5);
+  });
+  cctx.textAlign = 'left';
+  cctx.textBaseline = 'alphabetic';
+}
+// exportação: label + tagline/data da marca completa, desenhados direto no
+// canvas — vertical (sem transform nenhum) e horizontal (dentro do mesmo
+// grupo translate/scale/translate que a marca inteira usa, replicado aqui
+// via cctx.translate/scale) têm cada um sua função
+function drawCompletaTextCanvasVertical(cctx, theme){
+  cctx.textAlign = 'left'; cctx.textBaseline = 'alphabetic';
+  cctx.fillStyle = theme.ribbon;
+  cctx.font = `350 ${LABEL_SIZE_V.toFixed(2)}px ${SANS_DISPLAY}`;
+  try{ cctx.letterSpacing = `${(LABEL_SIZE_V*-0.025).toFixed(2)}px`; }catch(e){}
+  cctx.fillText(LABEL_LINE1_V, TITLE_X_V, LABEL1_V_Y);
+  cctx.fillText(LABEL_LINE2_V, TITLE_X_V, LABEL2_V_Y);
+  try{ cctx.letterSpacing = '0px'; }catch(e){}
+  cctx.font = `${TITLE_SIZE_V.toFixed(2)}px 'Instrument Serif', Georgia, serif`;
+  cctx.fillText(EVENT_TAGLINE, TITLE_X_V, TITLE1_V_Y);
+  cctx.font = `italic ${TITLE_SIZE_V.toFixed(2)}px 'Instrument Serif', Georgia, serif`;
+  cctx.fillText(EVENT_DATES, TITLE_X_V, TITLE2_V_Y);
+}
+// devolve o mesmo transform (translate/scale/translate) que o modo
+// horizontal aplica em volta de toda a composição — reaproveitado tanto
+// pelo texto quanto pelos números dos pinos na exportação
+function applyHorizontalGroupTransform(cctx){
+  const fillFactor = 0.94;
+  const scaleUp = Math.min(fillFactor*LOGICAL/TOTAL_W_H, fillFactor*LOGICAL/SYMBOL_H_SIZE);
+  const c = LOGICAL/2;
+  const pivotX = START_X_H + TOTAL_W_H/2;
+  cctx.translate(c, c);
+  cctx.scale(scaleUp, scaleUp);
+  cctx.translate(-pivotX, -c);
+}
+function drawCompletaTextCanvasHorizontal(cctx, theme){
+  cctx.save();
+  applyHorizontalGroupTransform(cctx);
+  cctx.textAlign = 'left'; cctx.textBaseline = 'alphabetic';
+  cctx.fillStyle = theme.ribbon;
+  cctx.font = `350 ${LABEL_SIZE.toFixed(2)}px ${SANS_DISPLAY}`;
+  try{ cctx.letterSpacing = `${(LABEL_SIZE*-0.025).toFixed(2)}px`; }catch(e){}
+  cctx.fillText(EVENT_LABEL, TITLE_X_H, LABEL_Y_H);
+  try{ cctx.letterSpacing = '0px'; }catch(e){}
+  cctx.font = `${TITLE_SIZE}px 'Instrument Serif', Georgia, serif`;
+  const tagW = cctx.measureText(EVENT_TAGLINE + ' ').width;
+  cctx.fillText(EVENT_TAGLINE + ' ', TITLE_X_H, TITLE_Y_H);
+  cctx.font = `italic ${TITLE_SIZE}px 'Instrument Serif', Georgia, serif`;
+  cctx.fillText(EVENT_DATES, TITLE_X_H + tagW, TITLE_Y_H);
+  cctx.restore();
+}
+// exportação: texto da fita (modo símbolo, "com texto") seguindo a mesma
+// curva do <path> — cada caractere com sua própria posição+rotação, igual
+// buildRibbonAndTextSVG, só que com cctx.translate/rotate/fillText em vez
+// de <text transform="...">. Usa simboloLegs (mesmo traçado do SVG — ver
+// comentário em computeSimboloLegs) pra garantir que as letras caiam
+// exatamente em cima da fita desenhada, não numa curva aleatória diferente
+function drawRibbonTextCanvas(cctx, runs, legs, textColor){
+  const chars = [];
+  runs.forEach(run => { for (const ch of run.text) chars.push({ ch, run }); });
+  let charPos = 0;
+  cctx.fillStyle = textColor;
+  cctx.textAlign = 'left';
+  cctx.textBaseline = 'alphabetic';
+  legs.forEach(points => {
+    if (points.length < 2) return;
+    const total = pathLength(points);
+    if (total < 4) return;
+    let d = 0, safety = 0;
+    while (d < total && safety < 4000){
+      const item = chars[charPos % chars.length];
+      const w = charWidth(item.ch, item.run.fontSize, item.run.fontFamily, item.run.weight, item.run.italic);
+      if (d >= total) break;
+      const pt = pointAtDistance(points, d);
+      cctx.save();
+      cctx.translate(pt.x, pt.y);
+      cctx.rotate(pt.angle); // já em radianos (Math.atan2) — cctx.rotate() usa radianos direto
+      cctx.font = `${item.run.italic ? 'italic ' : ''}${item.run.weight ? item.run.weight+' ' : ''}${item.run.fontSize}px ${item.run.fontFamily}`;
+      cctx.fillText(item.ch, 0, item.run.dy);
+      cctx.restore();
+      d += w;
+      charPos++;
+      safety++;
+    }
+  });
+}
+
+function buildContentSVG(includeBg, opts){
+  // forExport: nenhum <text> entra no SVG (rótulo/tagline/data da marca
+  // completa, números dos pinos, texto da fita) — tudo isso é desenhado
+  // depois, direto no canvas de destino (ver rasterizeSVG). Motivo: um
+  // <text> num SVG carregado como blob/<img> depende do navegador aceitar
+  // fonte custom nesse contexto isolado, o que se mostrou pouco confiável
+  // no Safari (mesmo bug já visto e corrigido assim no gerador-mascara.html
+  // e no gerador-impresso.html) — o Eduardo mandou um print confirmando
+  // esse problema aqui também.
+  const forExport = opts && opts.forExport;
+  const theme = THEMES[currentTheme];
+  let s = '';
+  if (includeBg){
+    s += `<rect x="0" y="0" width="${LOGICAL}" height="${LOGICAL}" fill="${theme.bg}"/>`;
+    s += `<rect x="0.5" y="0.5" width="${LOGICAL-1}" height="${LOGICAL-1}" fill="none" stroke="${currentTheme==='claro' ? 'rgba(0,0,0,0.15)' : 'rgba(255,255,255,0.2)'}" stroke-width="1"/>`;
+  }
+
+  if (modeMarca === 'completa'){
+    resetGradients();
+    let pathsOut = '';
+    completeMarkLegs.forEach(points => {
+      if (points.length < 2) return;
+      let pathD = 'M' + points[0].x.toFixed(2) + ' ' + points[0].y.toFixed(2) + ' ';
+      for (let i = 1; i < points.length; i++) pathD += 'L' + points[i].x.toFixed(2) + ' ' + points[i].y.toFixed(2) + ' ';
+      const strokeW = orientMarca === 'vertical' ? SYMBOL_V_STROKE : SYMBOL_H_STROKE;
+      const stroke = legStrokeAttr(points[0], points[points.length-1], theme);
+      pathsOut += `<path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    });
+
+    let content = '';
+    if (gradientDefs.length) content += `<defs>${gradientDefs.join('')}</defs>`;
+    content += pathsOut;
+
+    if (orientMarca === 'vertical'){
+      if (!forExport){
+        const labelLS = (LABEL_SIZE_V*-0.025).toFixed(2);
+        content += `<text x="${TITLE_X_V}" y="${LABEL1_V_Y}" font-family="${SANS_DISPLAY}" font-weight="350" letter-spacing="${labelLS}" font-size="${LABEL_SIZE_V.toFixed(2)}" fill="${theme.ribbon}">${escapeXML(LABEL_LINE1_V)}</text>`;
+        content += `<text x="${TITLE_X_V}" y="${LABEL2_V_Y}" font-family="${SANS_DISPLAY}" font-weight="350" letter-spacing="${labelLS}" font-size="${LABEL_SIZE_V.toFixed(2)}" fill="${theme.ribbon}">${escapeXML(LABEL_LINE2_V)}</text>`;
+        content += `<text x="${TITLE_X_V}" y="${TITLE1_V_Y}" font-family="'Instrument Serif', Georgia, serif" font-size="${TITLE_SIZE_V.toFixed(2)}" fill="${theme.ribbon}">${escapeXML(EVENT_TAGLINE)}</text>`;
+        content += `<text x="${TITLE_X_V}" y="${TITLE2_V_Y}" font-family="'Instrument Serif', Georgia, serif" font-style="italic" font-size="${TITLE_SIZE_V.toFixed(2)}" fill="${theme.ribbon}">${escapeXML(EVENT_DATES)}</text>`;
+      }
+      if (showPinsCompleta) content += renderCompletaPins(completeMarkPins, SYMBOL_V_STROKE, theme, { forExport });
+      s += content;
+    } else {
+      if (!forExport){
+        content += `<text x="${TITLE_X_H}" y="${LABEL_Y_H}" font-family="${SANS_DISPLAY}" font-weight="350" letter-spacing="${(LABEL_SIZE*-0.025).toFixed(2)}" font-size="${LABEL_SIZE.toFixed(2)}" fill="${theme.ribbon}">${escapeXML(EVENT_LABEL)}</text>`;
+        content += `<text x="${TITLE_X_H}" y="${TITLE_Y_H}" font-size="${TITLE_SIZE}" fill="${theme.ribbon}"><tspan font-family="'Instrument Serif', Georgia, serif">${escapeXML(EVENT_TAGLINE)} </tspan><tspan font-family="'Instrument Serif', Georgia, serif" font-style="italic">${escapeXML(EVENT_DATES)}</tspan></text>`;
+      }
+      if (showPinsCompleta) content += renderCompletaPins(completeMarkPins, SYMBOL_H_STROKE, theme, { forExport });
+      // só a apresentação muda aqui: a composição inteira é ampliada em
+      // volta do centro do artboard, sem alterar nenhuma proporção da marca
+      const fillFactor = 0.94;
+      const scaleUp = Math.min(fillFactor*LOGICAL/TOTAL_W_H, fillFactor*LOGICAL/SYMBOL_H_SIZE);
+      const c = LOGICAL/2;
+      const pivotX = START_X_H + TOTAL_W_H/2; // centro real do conteúdo, não o do artboard —
+                                               // diverge do centro quando START_X_H bate no clamp mínimo
+      s += `<g transform="translate(${c} ${c}) scale(${scaleUp.toFixed(4)}) translate(${-pivotX} ${-c})">${content}</g>`;
+    }
+    return s;
+  }
+
+  if (selectedOrder.length >= 2){
+    resetGradients();
+    const ribbonMarkup = (showText && !forExport)
+      ? buildRibbonAndTextSVG(buildRibbonRuns(24), simboloLegs, 38, theme.ribbon, theme.text)
+      : buildRibbonOnlySVG(simboloLegs, 38, theme.ribbon);
+    if (gradientDefs.length) s += `<defs>${gradientDefs.join('')}</defs>`;
+    s += ribbonMarkup;
+  }
+
+  if (showPins){
+    const filterId = 'pinBlur-simbolo';
+    s += pinBlurFilterDefSVG(filterId, 15);
+    PTS.forEach(p => {
+      s += renderPinCircleSVG(p.x, p.y, 15, theme.pin, filterId);
+      if (!forExport){
+        s += `<text x="${p.x.toFixed(2)}" y="${(p.y+0.5).toFixed(2)}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="${theme.pinText}" text-anchor="middle" dominant-baseline="middle">${String(alphaNum[p.loc.id]).padStart(2,'0')}</text>`;
+      }
+    });
+  }
+
+  return s;
+}
+
+function draw(){
+  try{
+    svgEl.innerHTML = buildContentSVG(true);
+  } catch(err){
+    console.error(err);
+    setStatus('Erro ao desenhar: ' + err.message, true);
+  }
+}
+
+// opts.forExport: sem nenhum <text> no SVG (ver buildContentSVG) — usado
+// só pela rasterização (PNG/PDF, ver rasterizeSVG). O download de SVG
+// vetorial (botão "SVG") chama isso SEM opts — continua com texto de
+// verdade + @import, porque ali o objetivo é um arquivo vetorial editável
+// de verdade, não uma imagem rasterizada
+function buildFullSVGString(scale, opts){
+  const s = scale || 1;
+  const forExport = opts && opts.forExport;
+  const content = buildContentSVG(false, opts); // exportação sai com fundo transparente por padrão
+  const styleBlock = forExport ? '' : `<defs><style>@import url('${FONT_IMPORT.replace(/&/g,'&amp;')}');</style></defs>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${LOGICAL} ${LOGICAL}" width="${LOGICAL*s}" height="${LOGICAL*s}">` +
+    styleBlock +
+    content +
+    `</svg>`;
+}
+
+/* ============================================================
+   exportação — SVG (vetorial de verdade), PNG e PDF
+   (PNG/PDF são rasterizados a partir do SVG, em alta resolução)
+   ============================================================ */
+document.getElementById('btn-download-svg').addEventListener('click', () => {
+  setStatus('');
+  const blob = new Blob([buildFullSVGString()], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'circuito-paralelo-marca.svg';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+});
+
+function rasterizeSVG(scale){
+  return new Promise((resolve, reject) => {
+    const svgBlob = new Blob([buildFullSVGString(scale, { forExport: true })], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = LOGICAL * scale;
+      c.height = LOGICAL * scale;
+      const cctx = c.getContext('2d');
+      try{
+        cctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+
+        // todo o texto (rótulo/tagline/data da marca completa, números dos
+        // pinos, texto da fita) é desenhado AQUI, bitmap de verdade, direto
+        // no canvas — não dentro do SVG. Ver comentário grande em
+        // buildContentSVG sobre por quê.
+        const theme = THEMES[currentTheme];
+        cctx.save();
+        cctx.scale(scale, scale);
+        if (modeMarca === 'completa'){
+          if (orientMarca === 'vertical'){
+            drawCompletaTextCanvasVertical(cctx, theme);
+            if (showPinsCompleta) drawPinNumbersCanvas(cctx, completeMarkPins, SYMBOL_V_STROKE, theme);
+          } else {
+            drawCompletaTextCanvasHorizontal(cctx, theme);
+            if (showPinsCompleta){
+              // números dos pinos também ficam dentro do grupo
+              // translate/scale/translate do modo horizontal — mesmo
+              // transform aplicado aqui antes de desenhar
+              cctx.save();
+              applyHorizontalGroupTransform(cctx);
+              drawPinNumbersCanvas(cctx, completeMarkPins, SYMBOL_H_STROKE, theme);
+              cctx.restore();
+            }
+          }
+        } else {
+          if (selectedOrder.length >= 2 && showText){
+            drawRibbonTextCanvas(cctx, buildRibbonRuns(24), simboloLegs, theme.text);
+          }
+          if (showPins) drawPinNumbersCanvas(cctx, PTS, 30, theme); // strokeWidth 30 → r=15, mesmo raio do pino do símbolo
+        }
+        cctx.restore();
+
+        resolve(c);
+      } catch(err){
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    img.onerror = (err) => { URL.revokeObjectURL(url); reject(err); };
+    img.src = url;
+  });
+}
+
+document.getElementById('btn-download-png').addEventListener('click', async () => {
+  setStatus('gerando PNG em alta resolução…');
+  try{
+    const c = await rasterizeSVG(3); // 3000x3000 — nítido mesmo impresso grande
+    c.toBlob(blob => {
+      if (!blob){ setStatus('Não foi possível gerar o PNG.', true); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'circuito-paralelo-marca.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+      setStatus('');
+    }, 'image/png');
+  } catch(err){
+    console.error(err);
+    setStatus('Não foi possível gerar o PNG agora.', true);
+  }
+});
+
+document.getElementById('btn-download-pdf').addEventListener('click', async () => {
+  setStatus('gerando PDF…');
+  try{
+    const c = await rasterizeSVG(3);
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'px', format: [LOGICAL, LOGICAL] });
+    doc.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, LOGICAL, LOGICAL);
+    doc.save('circuito-paralelo-marca.pdf');
+    setStatus('');
+  } catch(err){
+    console.error(err);
+    setStatus('Não foi possível gerar o PDF agora — tente o SVG ou o PNG.', true);
+  }
+});
+
+// ---------------- geocodificação automática (fallback) ----------------
+// endereços sem lat/lng na planilha são resolvidos via Nominatim (gratuito)
+// em segundo plano, sem travar o carregamento inicial com o que já está
+// disponível. Essa versão (limit=5 + filtro por cidade + endereço
+// simplificado) é a mesma do index.html — bug real encontrado e corrigido
+// aqui: a versão antiga (limit=1, endereço completo + sufixo "Centro, Rio
+// de Janeiro, Brasil") geocodificou "Rua da Lapa 102" errado, resolvendo
+// no Centro Histórico de PARATY (~150km de distância) em vez do Centro do
+// Rio — o texto "Centro" da busca bateu literalmente com o nome do bairro
+// "Centro Histórico" de lá, um match mais forte que "Lapa"/"Glória" (os
+// bairros reais dessa rua no Rio, que nem aparecem no nome deles)
+async function geocodeAddress(query){
+  try{
+    // limit=1 sozinho é arriscado: várias cidades da Região Metropolitana
+    // do Rio (Belford Roxo, Volta Redonda, Cabo Frio...) têm ruas com o
+    // mesmo nome, e "Rio de Janeiro" no texto da busca pode ser lido como
+    // o ESTADO (que inclui todas elas), não só a cidade — o primeiro
+    // resultado às vezes é dessas outras cidades, não da capital. Pede
+    // mais resultados com endereço detalhado e filtra pelo campo
+    // city/town batendo exatamente com "Rio de Janeiro".
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&q=${encodeURIComponent(query)}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('geocode http error ' + res.status);
+    const results = await res.json();
+    if (results && results.length){
+      const inRioCity = results.find(r => {
+        const city = (r.address && (r.address.city || r.address.town)) || '';
+        return city.toLowerCase() === 'rio de janeiro';
+      });
+      const best = inRioCity || results[0];
+      return { lat: parseFloat(best.lat), lng: parseFloat(best.lon) };
+    }
+  } catch(err){
+    console.warn('Falha ao geocodificar endereço:', query, err);
+  }
+  return null;
+}
+// só nome da rua + primeiro número servem pro Nominatim — ele geocodifica
+// no nível de prédio/rua, nunca sala/andar/bairro/complemento, e esse
+// "resto" às vezes nem é ignorado: ativamente atrapalha e faz a busca
+// falhar em silêncio (endereço fica "pendente" pra sempre, sem erro
+// visível). Corta tudo a partir do primeiro número (inclusive) em diante.
+function simplifyAddressForGeocoding(endereco){
+  const m = endereco.match(/^(.*?\d+)/);
+  return (m ? m[1] : endereco).trim();
+}
+async function resolveMissingCoordinates(){
+  const pending = LOCATIONS.filter(l => (l.lat == null || l.lng == null) && !/confirmar/i.test(l.endereco));
+  let resolvedAny = false;
+  for (const loc of pending){
+    // "Rio de Janeiro, Brasil" no final já desambigua o suficiente — não
+    // precisa (e não deve) levar bairro/complemento do texto original.
+    const query = `${simplifyAddressForGeocoding(loc.endereco)}, Rio de Janeiro, Brasil`;
+    const coords = await geocodeAddress(query);
+    if (coords){
+      loc.lat = coords.lat;
+      loc.lng = coords.lng;
+      resolvedAny = true;
+    }
+    await new Promise(r => setTimeout(r, 1100));
+  }
+  // só atualiza os pontos UMA VEZ, no final, depois de resolver todos os
+  // endereços pendentes — e sem reiniciar a marca já gerada na tela
+  // (startNow=false). Antes disso, CADA endereço resolvido em segundo
+  // plano chamava setupFromLocations() de novo, que sempre terminava
+  // gerando uma marca NOVA (generateNewRoute/generateCompleteMark
+  // embaralham a ordem) — a marca "mudava sozinha" na tela, sem nenhum
+  // clique em "gerar nova". O ponto novo passa a entrar só na próxima vez
+  // que alguém clicar em "gerar nova"/trocar modo.
+  if (resolvedAny) setupFromLocations(false);
+}
+
+/* ============================================================
+   boot
+   ============================================================ */
+function setupFromLocations(startNow = true){
+  const withCoords = LOCATIONS.filter(l => l.lat != null && l.lng != null);
+  if (withCoords.length < 2){
+    setStatus('poucos ateliês com coordenadas preenchidas ainda.', true);
+    return;
+  }
+  setStatus('');
+  // withCoordsForMark: exclui os endereços fora do traçado (ver
+  // EXCLUDE_FROM_MARK) tanto do enquadramento (bounds/proj) quanto dos
+  // próprios pontos — senão a projeção continuaria "reservando espaço"
+  // pro endereço excluído mesmo sem desenhar ele, deixando o núcleo real
+  // menor/descentralizado à toa
+  const withCoordsForMark = withCoords.filter(l => !EXCLUDE_FROM_MARK.has(l.endereco));
+  const bounds = {
+    minLat: Math.min(...withCoordsForMark.map(l=>l.lat)),
+    maxLat: Math.max(...withCoordsForMark.map(l=>l.lat)),
+    minLng: Math.min(...withCoordsForMark.map(l=>l.lng)),
+    maxLng: Math.max(...withCoordsForMark.map(l=>l.lng)),
+  };
+  proj = computeProjection(bounds, LOGICAL, LOGICAL, 60, 1.0);
+
+  PTS = withCoordsForMark.map(loc => {
+    const { x, y } = pixelOf(loc.lat, loc.lng);
+    return { loc, x, y };
+  });
+
+  // numerado entre TODOS os endereços da planilha (não só os com coordenada
+  // já preenchida) — mesmo critério do index.html, senão o número de um
+  // ponto aqui diverge do número mostrado no site conforme endereços novos
+  // vão sendo geocodificados em momentos diferentes
+  const sortedForNum = [...LOCATIONS].sort((a,b) =>
+    (a.local||a.endereco).localeCompare(b.local||b.endereco, 'pt-BR', {sensitivity:'base'}));
+  alphaNum = {};
+  sortedForNum.forEach((loc,i) => { alphaNum[loc.id] = i+1; });
+
+  if (startNow){
+    generateNewRoute();
+    generateCompleteMark();
+  }
+}
+
+async function boot(){
+  try{
+    await Promise.all([
+      document.fonts.load("24px 'Instrument Serif'"),
+      document.fonts.load(`${TITLE_SIZE}px 'Instrument Serif'`),
+      document.fonts.load(`italic ${TITLE_SIZE}px 'Instrument Serif'`),
+      document.fonts.load(`350 ${LABEL_SIZE}px 'Inter'`)
+    ]);
+  } catch(e){}
+  // agora que a fonte de verdade carregou, recalcula a largura do texto
+  // horizontal com a métrica real (antes disso, usava a fonte de fallback)
+  computeHorizontalLayout();
+  try{
+    LOCATIONS = await loadLocationsFromSheet();
+  } catch(err){
+    console.error(err);
+    setStatus('Não foi possível carregar os dados da planilha agora. Recarregue a página em instantes.', true);
+    return;
+  }
+
+  setupFromLocations();
+  resolveMissingCoordinates();
+}
+boot();
+</script>
+</body>
+</html>

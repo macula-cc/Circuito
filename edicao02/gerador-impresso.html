@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<!-- ferramentas da Edição II em construção: fora do Google até ficarem prontas -->
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Gerador de Impresso — Circuito de Ateliês do Centro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+
+<style>
+  :root{
+    --serif: 'Instrument Serif', Georgia, 'Iowan Old Style', 'Times New Roman', ui-serif, serif;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    /* Inter — usada na UI da ferramenta (títulos, controles). O serif
+       (Instrument Serif) fica só onde a própria marca/arte gerada mostra
+       "Ateliês abertos" e as datas — não na interface da ferramenta. */
+    --sans-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --ink:#111; --line: rgba(0,0,0,0.15); --gray:#6b6b6b; --hover:#f0f0f0; --paper:#fff;
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; color:var(--ink); font-family:var(--sans); background:var(--paper); }
+  a{ color:inherit; text-decoration:none; }
+  button, select{ font:inherit; touch-action:manipulation; }
+
+  .nav{ display:flex; gap:2px; font-family:var(--mono); font-size:0.75rem;
+        background:#f4f4f4; border:1px solid var(--line); border-radius:999px; padding:3px; width:max-content; margin-bottom:1.6rem; }
+  .nav a{ padding:0.5rem 0.9rem; border-radius:999px; color:var(--gray); position:relative; z-index:0; }
+  /* núcleo sólido desfocado atrás do texto — mesma técnica dos pins do
+     site principal (ver .pin::before, index.html) — em vez de fundo
+     chapado com borda dura */
+  .nav a.active::before{ content:''; position:absolute; inset:0; border-radius:999px;
+                          background:#111; filter:blur(1.5px); z-index:-1; }
+  .nav a.active{ color:#fff; }
+  .nav a:not(.active):hover{ background:var(--hover); color:var(--ink); }
+
+  .wrap{ display:grid; grid-template-columns:400px 1fr; min-height:100vh; }
+  @media (max-width:900px){ .wrap{ grid-template-columns:1fr; } }
+
+  .panel{ padding:calc(1.6rem + env(safe-area-inset-top)) 1.6rem 2rem; border-right:1px solid var(--line);
+          overflow-y:auto; max-height:100vh; }
+  @media (max-width:900px){ .panel{ border-right:none; border-bottom:1px solid var(--line); max-height:none; } }
+
+  h1{ font-family:var(--sans-display); font-weight:400; font-size:2.1rem; line-height:1.05; margin:0 0 0.2rem; }
+  .sub{ font-family:var(--mono); font-size:0.79rem; color:var(--gray); margin-bottom:1.6rem; }
+
+  .field{ margin-bottom:1.6rem; }
+  .field label{ display:block; font-family:var(--mono); font-size:0.73rem; text-transform:uppercase;
+                letter-spacing:0.04em; color:var(--gray); margin-bottom:0.5rem; }
+  select{ width:100%; padding:0.65rem 0.7rem; border:1px solid var(--ink); border-radius:0; background:#fff;
+          color:var(--ink); font-family:var(--sans); font-size:0.94rem; }
+
+  .row-btns{ display:flex; gap:0.5rem; flex-wrap:wrap; }
+  /* cantos arredondados + o mesmo núcleo desfocado dos pins do site
+     principal (ver .pin::before, index.html): sem borda — o preenchimento
+     (cinza parado, preto quando ativo/hover) é o próprio ::before desfocado
+     por trás do texto. */
+  .btn{ position:relative; z-index:0; font-family:var(--mono); font-size:0.79rem; color:var(--ink);
+        background:none; border:none;
+        padding:0.6rem 0.9rem; cursor:pointer; border-radius:8px; transition:color 0.15s ease; }
+  .btn::before{ content:''; position:absolute; inset:0; border-radius:8px;
+                background:#e4e4e4; filter:blur(3px); z-index:-1; transition:background 0.15s ease; }
+  .btn:hover{ color:#fff; }
+  .btn:hover::before{ background:var(--ink); }
+  .btn.active{ color:#fff; }
+  .btn.active::before{ background:var(--ink); }
+  .btn.primary{ color:#fff; flex:1; padding:0.85rem; font-size:0.83rem; }
+  .btn.primary::before{ background:var(--ink); }
+  .btn.primary:hover{ opacity:0.8; }
+  .btn:disabled{ opacity:0.35; cursor:default; pointer-events:none; }
+
+  .status{ font-family:var(--mono); font-size:0.75rem; color:var(--gray); margin-top:0.9rem; min-height:1.2em; line-height:1.4; }
+  .status.error{ color:#9A3324; }
+  .note{ font-family:var(--mono); font-size:0.73rem; color:var(--gray); line-height:1.4; }
+
+  .stage{ display:flex; align-items:center; justify-content:center; padding:2.4rem; }
+  .canvas-frame{ width:min(70vh, 100%); max-width:560px; aspect-ratio:1000/1414; border:1px solid var(--line);
+                 box-shadow:0 12px 40px rgba(0,0,0,0.08); background:#fff; position:relative; }
+  #art{ width:100%; height:100%; display:block; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="panel">
+    <div class="nav">
+      <a href="gerador-marca.html">marca</a>
+      <a href="gerador-mascara.html">post</a>
+      <a href="gerador-video.html">vídeo</a>
+      <a href="gerador-impresso.html" class="active">impresso</a>
+    </div>
+
+    <h1>Gerador de<br>Impresso</h1>
+    <div class="sub">Circuito de Ateliês do Centro · uma folha por espaço</div>
+
+    <div class="field">
+      <label for="loc-select">Espaço</label>
+      <select id="loc-select"><option>carregando…</option></select>
+    </div>
+
+    <div class="field">
+      <label>Grafismo</label>
+      <div class="row-btns">
+        <button class="btn" id="btn-new-artwork" style="flex:1;">gerar novo grafismo</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Exportar</label>
+      <div class="row-btns">
+        <button class="btn primary" id="btn-download-png">PNG</button>
+        <button class="btn primary" id="btn-download-pdf">PDF</button>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="canvas-frame" id="canvas-frame">
+      <svg id="art" viewBox="0 0 1000 1414" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   dados
+   ============================================================ */
+const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/1Zjux0r3uVJ8ua1ZXpWd68lOSP5Kj0XkU/gviz/tq?tqx=out:csv&sheet=Circuito';
+const LOGICAL_W = 1000;
+const LOGICAL_H = 1414; // proporção A4 (1:1.414) — pensado pra imprimir
+const SITE_URL = 'https://circuitodeateliesdocentro.com.br';
+const SANS_DISPLAY = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+const SERIF = "'Instrument Serif', Georgia, serif";
+const EVENT_TITLE = 'Circuito de Ateliês do Centro';
+const EVENT_EYEBROW = 'Ateliês abertos';
+const EVENT_DATES = '18 – 19 de Setembro';
+
+function parseCSV(text){
+  const rows = []; let row = []; let field = ''; let inQuotes = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (inQuotes){
+      if (c === '"'){ if (text[i+1] === '"'){ field += '"'; i++; } else { inQuotes = false; } }
+      else { field += c; }
+    } else {
+      if (c === '"'){ inQuotes = true; }
+      else if (c === ','){ row.push(field); field = ''; }
+      else if (c === '\r'){ /* ignore */ }
+      else if (c === '\n'){ row.push(field); field = ''; rows.push(row); row = []; }
+      else { field += c; }
+    }
+  }
+  if (field.length || row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+
+function parseCoord(raw, min, max){
+  if (!raw) return null;
+  const normalized = raw.trim().replace(',', '.');
+  if (!/^-?\d{1,3}(\.\d+)?$/.test(normalized)) return null;
+  const n = parseFloat(normalized);
+  return (isNaN(n) || n < min || n > max) ? null : n;
+}
+
+// coordenadas curadas à mão pros endereços já confirmados — mesmo
+// princípio das estações de metrô/VLT (curadas no código, sem depender de
+// serviço externo): evita depender de Latitude/Longitude digitado certo na
+// planilha (a formatação de célula do Sheets já corrompeu esses valores
+// mais de uma vez — vírgula decimal virando separador de milhar) e evita
+// geocodificação ao vivo (lenta, ~1.1s por endereço) pros endereços mais
+// comuns. Endereço NOVO que ainda não estiver aqui cai automaticamente no
+// comportamento de sempre (lê Latitude/Longitude da planilha, ou
+// geocodifica via Nominatim se estiver vazio) — nada quebra, só não fica
+// com essa otimização até alguém adicionar aqui. Só edita quem mexe no
+// código (não é editável pela planilha).
+const CURATED_COORDS = {
+  'Arco do Telles, 17 - Pça XV': { lat: -22.9027582, lng: -43.1746864 },
+  'Av. Churchill 94, 4o andar': { lat: -22.9079936, lng: -43.1703966 }, // corrigido: reaudit — batia exato com o prédio real (Ministério Público do Trabalho), ~220m do valor antigo
+  'Av. Erasmo Braga 255, Sobreloja': { lat: -22.9056853, lng: -43.1744404 },
+  'Av. Marechal Floriano 143': { lat: -22.9024075, lng: -43.1853374 },
+  'Av. Nilo Peçanha 50, 2201': { lat: -22.9060475, lng: -43.1776024 },
+  'Av. Presidente Vargas 509/1603': { lat: -22.902087, lng: -43.180236 }, // corrigido: reaudit — batia exato com o prédio real (Edifício Montreal), ~360m do valor antigo
+  'Av. Rio Branco 277': { lat: -22.9118133, lng: -43.1747917 },
+  'Avenida Beira Mar 216': { lat: -22.9105342, lng: -43.1704502 },
+  'Avenida Franklin Roosevelt 39': { lat: -22.9096441, lng: -43.1714199 },
+  'Avenida Treze de Maio, nº 13, 1909': { lat: -22.9090323, lng: -43.1771338 },
+  'Largo de Santa Rita 6, sobrado': { lat: -22.8998691, lng: -43.1811527 },
+  'Praça XV de Novembro 34, Sobreloja': { lat: -22.902694, lng: -43.174694 },
+  'Rua Acre 83': { lat: -22.9005015, lng: -43.181881 },
+  'Rua Andre Cavalcanti 108': { lat: -22.914189, lng: -43.1868113 },
+  'Rua Buenos Aires 70, 601': { lat: -22.9022024, lng: -43.1774392 },
+  'Rua Camerino, 59': { lat: -22.9007393, lng: -43.1862836 },
+  'Rua Conde de Lages 27': { lat: -22.9172024, lng: -43.1777996 },
+  'Rua Conde de Lages 44': { lat: -22.9172024, lng: -43.1777996 },
+  'Rua da Alfândega 91': { lat: -22.9025776, lng: -43.1797789 },
+  'Rua da Conceição 105': { lat: -22.9016505, lng: -43.1836073 },
+  'Rua da Quitanda 3': { lat: -22.9053821, lng: -43.1760508 },
+  'Rua da quitanda 3': { lat: -22.9054597, lng: -43.1760521 },
+  'Rua do Passeio 2': { lat: -22.9125195, lng: -43.1754608 },
+  'Rua do Rosário 104, 4º andar': { lat: -22.9026452, lng: -43.1777889 },
+  'Rua do Russel, 300': { lat: -22.9233172, lng: -43.1728138 },
+  'Rua do Senado 227': { lat: -22.9091948, lng: -43.1846348 }, // corrigido: reaudit — match exato com o número da casa, ~490m do valor antigo
+  'Rua dos invalidos 27, sobrado': { lat: -22.9090507, lng: -43.1856628 },
+  'Rua dos Inválidos 08': { lat: -22.913504, lng: -43.1842394 },
+  'Rua Luis de Camões 42': { lat: -22.9055693, lng: -43.1822654 },
+  'Rua Luís de Camões 02, sobrado': { lat: -22.904813, lng: -43.1811294 },
+  'Rua Mayrink Veiga 6, 11º andar': { lat: -22.899271, lng: -43.180383 },
+  'Rua Sara, 82': { lat: -22.9008919, lng: -43.2041747 },
+  'Rua Luís de Camões 75': { lat: -22.9055693, lng: -43.1822654 },
+  'Rua Sarah, 34': { lat: -22.9013783, lng: -43.2044414 }, // corrigido: célula com lat/lng corrompida pela planilha ("-229.013.783"), caiu no geocoding automático e resolveu em Nilópolis por engano
+  'Rua da Lapa 102': { lat: -22.9155886, lng: -43.1777324 }, // corrigido: geocodificação automática (com o sufixo "Centro" na busca) resolvia no Centro Histórico de Paraty, não no Centro do Rio — "Centro" bateu com o nome do bairro de lá
+  'Av. Gomes Freire, 33': { lat: -22.9116751, lng: -43.1835037 }, // Ateliê 2050 LAPA — endereço novo, geocodado (trecho da Av. Gomes Freire na Lapa)
+  'Rua Conde de Lages ,27': { lat: -22.9172024, lng: -43.1777996 }, // mesma coordenada de "Rua Conde de Lages 27" — variação de formatação na planilha (vírgula antes do número)
+  'Rua do Russel, 300 Edificio Lage': { lat: -22.9233172, lng: -43.1728138 }, // mesma coordenada de "Rua do Russel, 300" — erro de digitação na planilha juntou o nome do prédio (deveria estar em Local/Coletivo) ao endereço
+  'Av. Mem de Sá, 33': { lat: -22.9106465, lng: -43.1842689 }, // 2050 LAPA — célula de lat/lng corrompida pela planilha, geocodado e confirmado
+  'Rua Miguel Couto, 98': { lat: -22.900923, lng: -43.180354 }, // corrigido: célula corrompida pela planilha ("-22.900.923"/"-43.180.354")
+  'Rua do Senado 338': { lat: -22.9116961314177, lng: -43.1926349617462 }, // corrigido: célula bem corrompida pela planilha ("-22.911.696.131.417.700")
+  'Rua Camerino, 57': { lat: -22.9007393, lng: -43.1862836 }, // mesma coordenada do vizinho já curado "Rua Camerino, 59"
+  'R. Carlos Sampaio, 47': { lat: -22.9131142, lng: -43.1882705 }, // geocodado — confiança média, 2 candidatos ~250m diferentes dentro do Centro
+  'Avenida Beira Mar 262': { lat: -22.910610, lng: -43.170899 }, // corrigido: reclamação de morador (pino parecia ficar antes do 216, deveria vir depois) — interpolado a partir de números de porta REAIS mapeados no OpenStreetMap na mesma via (216, confirmado certo, e 280), não geocodificação de texto livre
+  'Rua México 164': { lat: -22.9071644, lng: -43.1757713 },
+  'Rua México 31': { lat: -22.9114856, lng: -43.1743552 },
+  'Rua Pedro Ernesto 56': { lat: -22.8960326, lng: -43.1936254 },
+  'Rua Pedro Ernesto 56 - Gamboa': { lat: -22.8961902, lng: -43.1935285 },
+  'Rua Teixeira de Freitas 5': { lat: -22.914568, lng: -43.176575 },
+  'Rua Uruguaiana 10': { lat: -22.9061872, lng: -43.1785202 },
+  'Rua Álvaro Alvim 21, 18º andar': { lat: -22.9115713, lng: -43.1761788 },
+  'Travessa do Paço 23': { lat: -22.904291, lng: -43.1733626 },
+};
+
+// endereços deliberadamente fora do grafismo decorativo (cobrona) —
+// continuam aparecendo normalmente em tudo mais (mapa do site, numeração,
+// lista de artistas). Hoje só usado pro "1/4 Coletivo de Arte" (Rua do
+// Russel, 300): geograficamente bem mais distante do resto do Centro,
+// puxava sozinho o núcleo denso do traçado pra fora do centro visual da
+// composição — mesma decisão de design aplicada nas outras ferramentas.
+const EXCLUDE_FROM_MARK = new Set([
+  'Rua do Russel, 300',
+  'Rua do Russel, 300 Edificio Lage', // mesmo endereço — texto na planilha às vezes vem com o nome do prédio junto (erro de digitação, deveria estar em Local/Coletivo)
+]);
+
+async function loadLocationsFromSheet(){
+  const res = await fetch(`${SHEET_CSV_URL}&_=${Date.now()}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const text = await res.text();
+  const table = parseCSV(text).filter(r => r.some(c => c !== undefined && c.trim() !== ''));
+  if (table.length < 2) throw new Error('planilha vazia');
+  const headers = table[0].map(h => h.trim());
+  const hIdx = {}; headers.forEach((h,i)=>hIdx[h]=i);
+  const get = (row, name) => { const i = hIdx[name]; return (i!=null && row[i]!=null) ? row[i].trim() : ''; };
+  const locMap = {}; const order = [];
+  table.slice(1).forEach(row => {
+    const local = get(row,'Local / Coletivo');
+    const endereco = get(row,'Endereço');
+    const nome = get(row,'Nome do Artista');
+    if (!endereco && !nome) return;
+    const obs = get(row,'Sala') || get(row,'Observações');
+    const latRaw = get(row,'Latitude');
+    const lngRaw = get(row,'Longitude');
+    const key = endereco;
+    if (!locMap[key]){
+      locMap[key] = {
+        id: 'loc' + order.length, local, endereco,
+        lat: CURATED_COORDS[endereco] ? CURATED_COORDS[endereco].lat : parseCoord(latRaw, -90, 90),
+        lng: CURATED_COORDS[endereco] ? CURATED_COORDS[endereco].lng : parseCoord(lngRaw, -180, 180),
+        artistas: []
+      };
+      order.push(key);
+    }
+    if (nome) locMap[key].artistas.push({ nome, obs });
+  });
+  return order.map(k => locMap[k]).sort((a,b) =>
+    (a.local||a.endereco).localeCompare(b.local||b.endereco, 'pt-BR', {sensitivity:'base'}));
+}
+
+/* ============================================================
+   projeção geográfica simples (sem mapa nenhum desenhado — só usa
+   as coordenadas reais pra manter a posição relativa entre os
+   pontos do grafismo, mesmo princípio do gerador-marca.html)
+   ============================================================ */
+function project(lat, lon){
+  const x = (lon + 180) / 360;
+  const rad = lat * Math.PI/180;
+  const y = (1 - Math.log(Math.tan(rad) + 1/Math.cos(rad)) / Math.PI) / 2;
+  return { x, y };
+}
+function computeFitTransform(points, box, fillFraction){
+  const xs = points.map(p=>p.x), ys = points.map(p=>p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  const w = (maxX-minX) || 1, h = (maxY-minY) || 1;
+  const scale = Math.min(box.w*fillFraction/w, box.h*fillFraction/h);
+  const cx = (minX+maxX)/2, cy = (minY+maxY)/2;
+  const boxCx = box.x + box.w/2, boxCy = box.y + box.h/2;
+  return { scale, cx, cy, boxCx, boxCy };
+}
+function applyFitTransform(points, t){
+  return points.map(p => ({ x: t.boxCx + (p.x-t.cx)*t.scale, y: t.boxCy + (p.y-t.cy)*t.scale }));
+}
+function buildLegPath(a, b){
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  if (Math.random() < 0.35 || len < 90){
+    return [ { x:a.x, y:a.y }, { x:b.x, y:b.y } ];
+  }
+  const nx = -dy/len, ny = dx/len;
+  const side = Math.random() < 0.5 ? 1 : -1;
+  const offset = len * (0.08 + Math.random()*0.14) * side;
+  const mx = (a.x+b.x)/2 + nx*offset;
+  const my = (a.y+b.y)/2 + ny*offset;
+  const N = Math.max(18, Math.round(len/16));
+  const pts = [];
+  for (let i=0;i<=N;i++){
+    const t = i/N; const it = 1-t;
+    pts.push({ x: it*it*a.x + 2*it*t*mx + t*t*b.x, y: it*it*a.y + 2*it*t*my + t*t*b.y });
+  }
+  return pts;
+}
+
+function escapeXML(s){
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ============================================================
+   layout — folha impressa (uma por espaço)
+   ============================================================ */
+const MARGIN = 56;
+const MARQUEE_H = 70;
+const RIGHT_COL_W = 330;
+const LEFT_COL_W = LOGICAL_W - RIGHT_COL_W;
+const CONTENT_TOP = MARQUEE_H;
+const CONTENT_BOTTOM = LOGICAL_H - MARQUEE_H;
+const QR_SIZE = 108;
+const INFO_TEXT_SIZE = 18; // "acesse o mapa" e o endereço do site, mesmo tamanho
+const BELOW_CROP_H = 220; // reservado embaixo do grafismo pro "acesse o mapa" + QR
+const CROP_BOX = { x: LEFT_COL_W, y: CONTENT_TOP, w: RIGHT_COL_W, h: (CONTENT_BOTTOM - CONTENT_TOP) - BELOW_CROP_H };
+const CROP_OVERSCAN = 2.4; // a "tela" onde o traçado é gerado é BEM maior que o recorte mostrado — mesmo espírito "estourado/sangrando" da cobrona do site, poucos traços bem grossos, não uma nuvem de linhas finas
+
+const TITLE_SIZE = 78;
+const TITLE_LINE_GAP = TITLE_SIZE * 0.98;
+const TITLE_TOP_Y = CONTENT_TOP + 100; // baseline da 1ª linha do título
+const ARTISTS_LABEL_GAP = 56; // do fim do bloco do título até o rótulo "ARTISTAS"
+const ARTISTS_LABEL_SIZE = 20;
+const LIST_GAP = 44; // do rótulo até a 1ª linha da lista
+const ROW_BASE_H = 44;
+const ROW_MIN_H = 22;
+
+// canvas escondido só pra medir largura de texto (nunca desenhado nem exportado)
+const measureCanvas = document.createElement('canvas');
+const measureCtx = measureCanvas.getContext('2d');
+
+// quebra um texto em no máximo `maxLines` linhas, quebrando por palavra —
+// se ainda sobrar texto depois do limite de linhas, a última linha absorve
+// o resto (raro na prática: nomes de espaço da planilha são curtos)
+function wrapTitleLines(text, fontSize, maxWidth, maxLines, fontFamily){
+  measureCtx.font = `500 ${fontSize}px ${fontFamily || SANS_DISPLAY}`;
+  const words = text.split(' ');
+  const lines = [];
+  let current = '';
+  for (const w of words){
+    const test = current ? current + ' ' + w : w;
+    if (current && measureCtx.measureText(test).width > maxWidth){
+      lines.push(current);
+      current = w;
+      if (lines.length === maxLines - 1 && words.indexOf(w) < words.length){ /* última linha recebe o resto abaixo */ }
+    } else {
+      current = test;
+    }
+  }
+  if (current) lines.push(current);
+  if (lines.length > maxLines){
+    const head = lines.slice(0, maxLines - 1);
+    const rest = lines.slice(maxLines - 1).join(' ');
+    head.push(rest);
+    return head;
+  }
+  return lines;
+}
+
+// calcula tamanhos/larguras dos 3 pedaços do marquee — única fonte de
+// verdade do cálculo, usada tanto pelo SVG (prévia) quanto pelo canvas
+// (exportação)
+function computeMarqueeLayout(h){
+  const labelTxt = EVENT_TITLE.toUpperCase();
+  const eyebrowTxt = EVENT_EYEBROW + ' ';
+  const available = LOGICAL_W - MARGIN*2;
+
+  function measure(lblSize, dtSize){
+    measureCtx.letterSpacing = `${(lblSize*-0.025).toFixed(2)}px`;
+    measureCtx.font = `350 ${lblSize.toFixed(2)}px ${SANS_DISPLAY}`;
+    const labelW = measureCtx.measureText(labelTxt).width;
+    measureCtx.letterSpacing = '0px';
+    measureCtx.font = `${dtSize.toFixed(2)}px ${SERIF}`;
+    const eyebrowW = measureCtx.measureText(eyebrowTxt).width;
+    measureCtx.font = `italic ${dtSize.toFixed(2)}px ${SERIF}`;
+    const dateW = measureCtx.measureText(EVENT_DATES).width;
+    const gap = lblSize * 0.35;
+    return { labelW, eyebrowW, dateW, gap, total: labelW + gap + eyebrowW + dateW };
+  }
+
+  let labelSize = h * 0.4;
+  let dateSize = labelSize * (2.2/1.75);
+  let m = measure(labelSize, dateSize);
+  let scale = available / m.total;
+  const maxLabelSize = h * 0.7;
+  if (labelSize * scale > maxLabelSize) scale = maxLabelSize / labelSize;
+  labelSize *= scale; dateSize *= scale;
+  m = measure(labelSize, dateSize);
+
+  return { labelTxt, eyebrowTxt, labelSize, dateSize, m };
+}
+// mesma faixa de marquee do post estático (fundo cinza chapado, texto preto,
+// rótulo sans + "Ateliês abertos"/data serifados) — sempre igual em cima e
+// embaixo, sem depender de nenhum tema (essa folha não tem seletor de fundo).
+// prévia: SVG ao vivo, dentro do próprio documento — fontes da página
+// carregam normal, sem risco de blob isolado
+function buildMarqueeBarSVG(y, h, opts){
+  const skipText = opts && opts.skipText;
+  const midY = (y + h/2 + h*0.06).toFixed(2);
+  let s = `<rect x="0" y="${y.toFixed(2)}" width="${LOGICAL_W}" height="${h.toFixed(2)}" fill="#d8d8d6"/>`;
+  if (skipText) return s; // exportação: texto desenhado depois, direto no canvas (ver drawMarqueeBarCanvas)
+
+  const { labelTxt, eyebrowTxt, labelSize, dateSize, m } = computeMarqueeLayout(h);
+  let x = MARGIN;
+  const labelLS = (labelSize*-0.025).toFixed(2);
+  s += `<text x="${x.toFixed(2)}" y="${midY}" font-family="${SANS_DISPLAY}" font-weight="350" letter-spacing="${labelLS}" font-size="${labelSize.toFixed(2)}" fill="#111111" dominant-baseline="middle">${escapeXML(labelTxt)}</text>`;
+  x += m.labelW + m.gap;
+  s += `<text x="${x.toFixed(2)}" y="${midY}" font-family="${SERIF}" font-size="${dateSize.toFixed(2)}" fill="#111111" dominant-baseline="middle">${escapeXML(eyebrowTxt)}</text>`;
+  x += m.eyebrowW;
+  s += `<text x="${x.toFixed(2)}" y="${midY}" font-family="${SERIF}" font-style="italic" font-size="${dateSize.toFixed(2)}" fill="#111111" dominant-baseline="middle">${escapeXML(EVENT_DATES)}</text>`;
+  return s;
+}
+// exportação: mesmo marquee, desenhado direto no canvas de destino (bitmap
+// de verdade) — um <text> num SVG carregado como blob/<img> depende do
+// navegador aceitar fonte custom nesse contexto isolado, o que se mostrou
+// pouco confiável no Safari mesmo com a fonte embutida (mesmo bug já visto
+// e corrigido assim no gerador-mascara.html)
+function drawMarqueeBarCanvas(cctx, y, h){
+  const midY = y + h/2 + h*0.06;
+  const { labelTxt, eyebrowTxt, labelSize, dateSize, m } = computeMarqueeLayout(h);
+  cctx.textBaseline = 'middle';
+  cctx.fillStyle = '#111111';
+  let x = MARGIN;
+
+  cctx.font = `350 ${labelSize.toFixed(2)}px ${SANS_DISPLAY}`;
+  try{ cctx.letterSpacing = `${(labelSize*-0.025).toFixed(2)}px`; }catch(e){}
+  cctx.fillText(labelTxt, x, midY);
+  try{ cctx.letterSpacing = '0px'; }catch(e){}
+  x += m.labelW + m.gap;
+
+  cctx.font = `${dateSize.toFixed(2)}px ${SERIF}`;
+  cctx.fillText(eyebrowTxt, x, midY);
+  x += m.eyebrowW;
+
+  cctx.font = `italic ${dateSize.toFixed(2)}px ${SERIF}`;
+  cctx.fillText(EVENT_DATES, x, midY);
+  cctx.textBaseline = 'alphabetic';
+}
+
+/* ---- grafismo (recorte de uma "cobrona" aleatória) ---- */
+let cropLegs = [];
+let cropOffsetX = 0, cropOffsetY = 0;
+let gradientDefs = [], gradientCounter = 0;
+function legGradientAttr(a, b){
+  const id = 'gradImp' + (gradientCounter++);
+  gradientDefs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${a.x.toFixed(2)}" y1="${a.y.toFixed(2)}" x2="${b.x.toFixed(2)}" y2="${b.y.toFixed(2)}"><stop offset="0%" stop-color="#000000"/><stop offset="100%" stop-color="#ffffff"/></linearGradient>`);
+  return `url(#${id})`;
+}
+// um traçado só (visitando cada ateliê uma vez) fica esparso demais pra
+// preencher visualmente o recorte — passa pelos mesmos pontos várias vezes,
+// cada vez numa ordem embaralhada diferente; as camadas sobrepostas dão a
+// densidade "cheia" de uma cobrona de verdade. Mais passes que o normal
+// (ver CROP_PASSES) porque a escala agora é proporcional (ver abaixo) — sem
+// o "esticado" de antes preenchendo sozinho, precisa de mais linha pra
+// manter a mesma densidade visual
+const CROP_PASSES = 5;
+// conta quantas linhas (legs) têm pelo menos um ponto dentro da caixa de
+// recorte, pra uma janela candidata (offX/offY) — usado só pra ESCOLHER a
+// melhor entre várias tentativas aleatórias, não pro desenho de verdade
+function countLegsInBox(legs, offX, offY){
+  const tx = CROP_BOX.x - offX, ty = CROP_BOX.y - offY;
+  let count = 0;
+  legs.forEach(leg => {
+    for (let i = 0; i < leg.length; i++){
+      const x = leg[i].x + tx, y = leg[i].y + ty;
+      if (x >= CROP_BOX.x && x <= CROP_BOX.x+CROP_BOX.w && y >= CROP_BOX.y && y <= CROP_BOX.y+CROP_BOX.h){
+        count++; break;
+      }
+    }
+  });
+  return count;
+}
+function generateCropArtwork(){
+  const withCoords = LOCATIONS.filter(l => l.lat != null && l.lng != null && !EXCLUDE_FROM_MARK.has(l.endereco));
+  if (withCoords.length < 2) return;
+  // bug real (confirmado): a escala "cover" abaixo garante que o traçado
+  // CABE na caixa de recorte, mas não garante densidade uniforme — como
+  // é sempre o mesmo conjunto de pontos (só a ordem embaralha) e a escala
+  // muda bastante conforme a proporção da caixa, uma janela aleatória
+  // podia cair inteira numa região rala/vazia do traçado. Testado: ~45%
+  // das gerações saíam com a folha em branco. Corrigido tentando várias
+  // combinações de traçado embaralhado + janela de recorte e ficando com
+  // a de maior densidade (countLegsInBox), em vez de aceitar a primeira
+  // sorteada — ver MIN_LEGS_IN_BOX/MAX_*_TRIES
+  const MIN_LEGS_IN_BOX = 25;
+  const MAX_PATTERN_TRIES = 6;
+  const MAX_OFFSET_TRIES = 25;
+  let best = null;
+
+  for (let patternTry = 0; patternTry < MAX_PATTERN_TRIES; patternTry++){
+    const basePts = withCoords.map(l => { const p = project(l.lat, l.lng); return { x:p.x*4000, y:p.y*4000 }; });
+    const rawLegs = [];
+    const allPts = [];
+    for (let pass = 0; pass < CROP_PASSES; pass++){
+      const order = [...basePts].sort(() => Math.random()-0.5);
+      const closed = [...order, order[0]];
+      for (let i = 1; i < closed.length; i++){
+        const leg = buildLegPath(closed[i-1], closed[i]);
+        rawLegs.push(leg);
+        leg.forEach(p => allPts.push(p));
+      }
+    }
+    // escala ÚNICA (proporcional, sem distorcer nenhum ângulo — mesmo
+    // princípio da marca de verdade em gerador-marca.html/computeFitTransform)
+    // grande o bastante pra cobrir a caixa de recorte inteira em QUALQUER
+    // janela aleatória dentro dela (mesmo espírito "cover"/object-fit:cover,
+    // igual coverDrawParams usa pra foto). A versão anterior esticava X e Y
+    // *independentemente* pra preencher uma caixa bem mais alta que larga —
+    // isso forçava toda linha (não importa a ordem aleatória) a ficar quase
+    // vertical, fazendo os grafismos parecerem distorcidos e repetitivos
+    // entre si, bem diferente da variedade de ângulos da marca de verdade.
+    const xs = allPts.map(p=>p.x), ys = allPts.map(p=>p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const w = (maxX-minX) || 1, h = (maxY-minY) || 1;
+    const targetW = CROP_BOX.w * CROP_OVERSCAN, targetH = CROP_BOX.h * CROP_OVERSCAN;
+    const uniformScale = Math.max(targetW/w, targetH/h);
+    const cx = (minX+maxX)/2, cy = (minY+maxY)/2;
+    const scaledW = w*uniformScale, scaledH = h*uniformScale;
+    const boxCx = scaledW/2, boxCy = scaledH/2;
+    const legs = rawLegs.map(leg => leg.map(p => ({ x: boxCx + (p.x-cx)*uniformScale, y: boxCy + (p.y-cy)*uniformScale })));
+
+    for (let offsetTry = 0; offsetTry < MAX_OFFSET_TRIES; offsetTry++){
+      const offX = Math.random() * Math.max(0, scaledW - CROP_BOX.w);
+      const offY = Math.random() * Math.max(0, scaledH - CROP_BOX.h);
+      const score = countLegsInBox(legs, offX, offY);
+      if (!best || score > best.score) best = { legs, offX, offY, score };
+      if (best.score >= MIN_LEGS_IN_BOX) break;
+    }
+    if (best.score >= MIN_LEGS_IN_BOX) break;
+  }
+
+  cropLegs = best.legs;
+  cropOffsetX = best.offX;
+  cropOffsetY = best.offY;
+}
+function buildCropSVG(){
+  gradientDefs = []; gradientCounter = 0;
+  const strokeW = (CROP_BOX.w * CROP_OVERSCAN) * 0.11;
+  let paths = '';
+  cropLegs.forEach(points => {
+    if (points.length < 2) return;
+    let d = 'M' + points[0].x.toFixed(2) + ' ' + points[0].y.toFixed(2) + ' ';
+    for (let i = 1; i < points.length; i++) d += 'L' + points[i].x.toFixed(2) + ' ' + points[i].y.toFixed(2) + ' ';
+    const stroke = legGradientAttr(points[0], points[points.length-1]);
+    paths += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${strokeW.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  });
+  const clipId = 'cropClip';
+  let s = `<defs>${gradientDefs.join('')}<clipPath id="${clipId}"><rect x="${CROP_BOX.x}" y="${CROP_BOX.y}" width="${CROP_BOX.w}" height="${CROP_BOX.h}"/></clipPath></defs>`;
+  s += `<rect x="${CROP_BOX.x}" y="${CROP_BOX.y}" width="${CROP_BOX.w}" height="${CROP_BOX.h}" fill="#f2f2f0"/>`;
+  // clip-path e transform num mesmo elemento têm a interação de espaço de
+  // coordenadas ambígua entre navegadores — separa em dois <g> aninhados:
+  // o de fora só recorta (coordenadas "globais", batendo com CROP_BOX), o
+  // de dentro só desloca o traçado
+  s += `<g clip-path="url(#${clipId})"><g transform="translate(${(CROP_BOX.x - cropOffsetX).toFixed(2)} ${(CROP_BOX.y - cropOffsetY).toFixed(2)})">${paths}</g></g>`;
+  return s;
+}
+
+/* ---- QR code (vetorial — um <rect> por módulo escuro) ---- */
+function buildQRSVG(text, x, y, size){
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const count = qr.getModuleCount();
+  const cell = size / count;
+  let s = `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${size.toFixed(2)}" height="${size.toFixed(2)}" fill="#ffffff"/>`;
+  for (let r = 0; r < count; r++){
+    for (let c = 0; c < count; c++){
+      if (qr.isDark(r, c)){
+        s += `<rect x="${(x + c*cell).toFixed(2)}" y="${(y + r*cell).toFixed(2)}" width="${(cell+0.4).toFixed(2)}" height="${(cell+0.4).toFixed(2)}" fill="#111111"/>`;
+      }
+    }
+  }
+  return s;
+}
+
+/* ---- coluna esquerda: título do espaço + lista de artistas ---- */
+// calcula toda a posição/tamanho (título quebrado em linhas, linhas da
+// lista de artistas) — única fonte de verdade, usada tanto pelo SVG
+// (prévia) quanto pelo canvas (exportação)
+function computeLeftColumnLayout(loc){
+  const title = loc.local || loc.endereco;
+  const maxW = LEFT_COL_W - MARGIN*2;
+  const lines = wrapTitleLines(title, TITLE_SIZE, maxW, 2);
+  let y = TITLE_TOP_Y;
+  const titleLineYs = [];
+  lines.forEach(() => { titleLineYs.push(y); y += TITLE_LINE_GAP; });
+  const titleBottom = y - TITLE_LINE_GAP + TITLE_SIZE*0.3;
+
+  const labelY = titleBottom + ARTISTS_LABEL_GAP;
+
+  const artists = [...loc.artistas].sort((a,b) => a.nome.localeCompare(b.nome, 'pt-BR', {sensitivity:'base'}));
+  const listTop = labelY + LIST_GAP - ROW_BASE_H*0.6;
+  const listBottom = CONTENT_BOTTOM - MARGIN;
+  const availH = Math.max(listBottom - listTop, ROW_MIN_H);
+  const rowH = artists.length ? Math.max(ROW_MIN_H, Math.min(ROW_BASE_H, availH / artists.length)) : ROW_BASE_H;
+  const nameSize = Math.min(24, rowH * 0.5);
+  const salaSize = nameSize * 0.62;
+  const rowRight = LEFT_COL_W - MARGIN;
+
+  const rows = artists.map((art, i) => ({
+    nome: art.nome, obs: art.obs,
+    rowY: listTop + rowH * (i + 1) - rowH*0.32,
+    lineY: listTop + rowH * (i + 1),
+    showLine: i < artists.length - 1
+  }));
+
+  return { lines, titleLineYs, labelY, rows, rowRight, nameSize, salaSize };
+}
+// prévia: SVG ao vivo — as separações (<line>) não têm fonte nenhuma
+// envolvida, então ficam sempre no SVG (seguras até na exportação); o
+// texto (título/rótulo/nomes/sala) só entra aqui fora do modo de exportação
+function buildLeftColumnSVG(loc, opts){
+  const forExport = opts && opts.forExport;
+  const layout = computeLeftColumnLayout(loc);
+  let s = '';
+  if (!forExport){
+    layout.lines.forEach((line, i) => {
+      s += `<text x="${MARGIN}" y="${layout.titleLineYs[i].toFixed(2)}" font-family="${SANS_DISPLAY}" font-weight="500" font-size="${TITLE_SIZE}" fill="#111111">${escapeXML(line)}</text>`;
+    });
+    s += `<text x="${MARGIN}" y="${layout.labelY.toFixed(2)}" font-family="${SANS_DISPLAY}" font-weight="500" letter-spacing="0.06em" font-size="${ARTISTS_LABEL_SIZE}" fill="#6b6b6b">ARTISTAS</text>`;
+  }
+  layout.rows.forEach(row => {
+    if (!forExport){
+      s += `<text x="${MARGIN}" y="${row.rowY.toFixed(2)}" font-family="${SANS_DISPLAY}" font-weight="400" font-size="${layout.nameSize.toFixed(2)}" fill="#111111">${escapeXML(row.nome)}</text>`;
+      if (row.obs){
+        s += `<text x="${layout.rowRight}" y="${row.rowY.toFixed(2)}" font-family="${SANS_DISPLAY}" font-weight="400" font-size="${layout.salaSize.toFixed(2)}" fill="#6b6b6b" text-anchor="end">${escapeXML(row.obs)}</text>`;
+      }
+    }
+    if (row.showLine){
+      s += `<line x1="${MARGIN}" y1="${row.lineY.toFixed(2)}" x2="${layout.rowRight}" y2="${row.lineY.toFixed(2)}" stroke="#d8d8d6" stroke-width="1"/>`;
+    }
+  });
+  return s;
+}
+// exportação: mesmo texto da coluna esquerda, desenhado direto no canvas
+function drawLeftColumnCanvas(cctx, loc){
+  const layout = computeLeftColumnLayout(loc);
+  cctx.textAlign = 'left';
+  cctx.fillStyle = '#111111';
+  layout.lines.forEach((line, i) => {
+    cctx.font = `500 ${TITLE_SIZE}px ${SANS_DISPLAY}`;
+    cctx.fillText(line, MARGIN, layout.titleLineYs[i]);
+  });
+  cctx.fillStyle = '#6b6b6b';
+  cctx.font = `500 ${ARTISTS_LABEL_SIZE}px ${SANS_DISPLAY}`;
+  try{ cctx.letterSpacing = `${(ARTISTS_LABEL_SIZE*0.06).toFixed(2)}px`; }catch(e){}
+  cctx.fillText('ARTISTAS', MARGIN, layout.labelY);
+  try{ cctx.letterSpacing = '0px'; }catch(e){}
+
+  layout.rows.forEach(row => {
+    cctx.fillStyle = '#111111';
+    cctx.font = `400 ${layout.nameSize.toFixed(2)}px ${SANS_DISPLAY}`;
+    cctx.fillText(row.nome, MARGIN, row.rowY);
+    if (row.obs){
+      cctx.fillStyle = '#6b6b6b';
+      cctx.font = `400 ${layout.salaSize.toFixed(2)}px ${SANS_DISPLAY}`;
+      cctx.textAlign = 'right';
+      cctx.fillText(row.obs, layout.rowRight, row.rowY);
+      cctx.textAlign = 'left';
+    }
+  });
+}
+
+/* ---- montagem completa da folha ---- */
+// posição do bloco "Acesse o mapa" + URL + QR — única fonte de verdade,
+// usada pelo SVG (prévia/QR, que não depende de fonte nenhuma) e pelo
+// canvas (texto na exportação)
+function computeInfoLayout(){
+  // alinhado à borda esquerda do próprio recorte do grafismo (CROP_BOX.x),
+  // não mais com um respiro de 40px pra dentro dele — o texto da URL
+  // ("circuitodeateliesdocentro.com.br") é o mais largo dos dois e, com
+  // aquele respiro, sua ponta direita ficava a ~9px da borda da página
+  // (bug real, quase encostando); assim sobra bem mais margem à direita
+  const infoX = LEFT_COL_W;
+  let infoY = CROP_BOX.y + CROP_BOX.h + 40;
+  const line1Y = infoY;
+  infoY += INFO_TEXT_SIZE * 1.35;
+  const line2Y = infoY;
+  const qrY = infoY + 22;
+  return { infoX, line1Y, line2Y, qrY };
+}
+function buildSheetSVG(loc, opts){
+  const forExport = opts && opts.forExport;
+  let s = `<rect x="0" y="0" width="${LOGICAL_W}" height="${LOGICAL_H}" fill="#ffffff"/>`;
+  s += buildMarqueeBarSVG(0, MARQUEE_H, { skipText: forExport });
+  s += buildMarqueeBarSVG(LOGICAL_H - MARQUEE_H, MARQUEE_H, { skipText: forExport });
+  s += buildLeftColumnSVG(loc, { forExport });
+  s += buildCropSVG();
+
+  const { infoX, line1Y, line2Y, qrY } = computeInfoLayout();
+  if (!forExport){
+    s += `<text x="${infoX}" y="${line1Y.toFixed(2)}" font-family="${SANS_DISPLAY}" font-weight="400" font-size="${INFO_TEXT_SIZE}" fill="#111111">Acesse o mapa</text>`;
+    s += `<text x="${infoX}" y="${line2Y.toFixed(2)}" font-family="${SANS_DISPLAY}" font-weight="400" font-size="${INFO_TEXT_SIZE}" fill="#111111">${escapeXML(SITE_URL.replace('https://',''))}</text>`;
+  }
+  s += buildQRSVG(SITE_URL, infoX, qrY, QR_SIZE);
+
+  return s;
+}
+// exportação: mesmo texto "Acesse o mapa" + URL, desenhado direto no canvas
+function drawInfoTextCanvas(cctx){
+  const { infoX, line1Y, line2Y } = computeInfoLayout();
+  cctx.textAlign = 'left';
+  cctx.fillStyle = '#111111';
+  cctx.font = `400 ${INFO_TEXT_SIZE}px ${SANS_DISPLAY}`;
+  cctx.fillText('Acesse o mapa', infoX, line1Y);
+  cctx.fillText(SITE_URL.replace('https://',''), infoX, line2Y);
+}
+
+/* ============================================================
+   estado / boot
+   ============================================================ */
+let LOCATIONS = [];
+let currentLoc = null;
+const svgEl = document.getElementById('art');
+const locSelect = document.getElementById('loc-select');
+const statusEl = document.getElementById('status');
+const btnNewArtwork = document.getElementById('btn-new-artwork');
+
+function setStatus(msg, isError){
+  statusEl.textContent = msg || '';
+  statusEl.classList.toggle('error', !!isError);
+}
+
+function draw(){
+  if (!currentLoc) return;
+  svgEl.innerHTML = buildSheetSVG(currentLoc);
+}
+
+function renderLocSelect(){
+  locSelect.innerHTML = '';
+  LOCATIONS.forEach((loc, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    const n = loc.artistas.length;
+    opt.textContent = `${loc.local || loc.endereco} (${n} artista${n === 1 ? '' : 's'})`;
+    locSelect.appendChild(opt);
+  });
+  if (LOCATIONS.length){ locSelect.value = 0; setLoc(0); }
+}
+function setLoc(idx){
+  currentLoc = LOCATIONS[idx];
+  generateCropArtwork();
+  draw();
+}
+locSelect.addEventListener('change', () => setLoc(parseInt(locSelect.value, 10)));
+btnNewArtwork.addEventListener('click', () => { generateCropArtwork(); draw(); });
+
+/* ============================================================
+   exportação (SVG estático rasterizado em alta resolução, mesmo
+   princípio do gerador-marca.html/gerador-mascara.html)
+   ============================================================ */
+// forExport:true não deixa nenhum <text> no SVG (ver buildSheetSVG) — sem
+// texto nenhum, não precisa de @import/@font-face aqui: todo o desenho de
+// fonte acontece depois, direto no canvas (ver rasterizeSVG)
+function buildFullSVGString(scale){
+  const s = scale || 1;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${LOGICAL_W} ${LOGICAL_H}" width="${LOGICAL_W*s}" height="${LOGICAL_H*s}">` +
+    buildSheetSVG(currentLoc, { forExport: true }) +
+    `</svg>`;
+}
+function rasterizeSVG(scale){
+  return new Promise((resolve, reject) => {
+    const svgBlob = new Blob([buildFullSVGString(scale)], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = LOGICAL_W * scale; c.height = LOGICAL_H * scale;
+      const cctx = c.getContext('2d');
+      try{
+        cctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+
+        // todo o texto (marquees, título, lista de artistas, "acesse o
+        // mapa") é desenhado AQUI, bitmap de verdade, direto no canvas —
+        // não dentro do SVG. Ver comentário em drawMarqueeBarCanvas.
+        cctx.save();
+        cctx.scale(scale, scale);
+        drawMarqueeBarCanvas(cctx, 0, MARQUEE_H);
+        drawMarqueeBarCanvas(cctx, LOGICAL_H - MARQUEE_H, MARQUEE_H);
+        drawLeftColumnCanvas(cctx, currentLoc);
+        drawInfoTextCanvas(cctx);
+        cctx.restore();
+        resolve(c);
+      } catch(err){ URL.revokeObjectURL(url); reject(err); }
+    };
+    img.onerror = (err) => { URL.revokeObjectURL(url); reject(err); };
+    img.src = url;
+  });
+}
+function fileSlug(){
+  return (currentLoc.local || currentLoc.endereco || 'espaco')
+    .toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+}
+document.getElementById('btn-download-png').addEventListener('click', async () => {
+  setStatus('gerando PNG em alta resolução…');
+  try{
+    const c = await rasterizeSVG(3);
+    c.toBlob(blob => {
+      if (!blob){ setStatus('Não foi possível gerar o PNG.', true); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `circuito-impresso-${fileSlug()}.png`;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+      setStatus('');
+    }, 'image/png');
+  } catch(err){ console.error(err); setStatus('Não foi possível gerar o PNG agora.', true); }
+});
+document.getElementById('btn-download-pdf').addEventListener('click', async () => {
+  setStatus('gerando PDF…');
+  try{
+    const c = await rasterizeSVG(3);
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'px', format: [LOGICAL_W, LOGICAL_H] });
+    doc.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, LOGICAL_W, LOGICAL_H);
+    doc.save(`circuito-impresso-${fileSlug()}.pdf`);
+    setStatus('');
+  } catch(err){ console.error(err); setStatus('Não foi possível gerar o PDF agora.', true); }
+});
+
+async function boot(){
+  try{
+    // precisa carregar a fonte de verdade ANTES de qualquer medição de
+    // largura (marquee, título) — senão measureText usa uma fonte de
+    // fallback do sistema, mais estreita, e o texto real (já com a fonte
+    // certa) acaba maior do que o previsto, se sobrepondo
+    await Promise.all([
+      document.fonts.load(`350 32px 'Inter'`), // rótulo da faixa de marquee
+      document.fonts.load(`400 20px 'Inter'`), // nomes de artista, "acesse o mapa"
+      document.fonts.load(`500 20px 'Inter'`), // rótulo "ARTISTAS"
+      document.fonts.load(`500 ${TITLE_SIZE}px 'Inter'`), // título do espaço
+      document.fonts.load(`40px 'Instrument Serif'`), // "Ateliês abertos" da faixa de marquee
+      document.fonts.load(`italic 40px 'Instrument Serif'`) // data da faixa de marquee
+    ]);
+  } catch(e){}
+  try{
+    LOCATIONS = await loadLocationsFromSheet();
+  } catch(err){
+    console.error('Falha ao carregar a planilha:', err);
+    locSelect.innerHTML = '<option>falha ao carregar</option>';
+    setStatus('Não foi possível carregar os dados da planilha agora.', true);
+    return;
+  }
+  renderLocSelect();
+}
+boot();
+</script>
+</body>
+</html>

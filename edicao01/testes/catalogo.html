@@ -286,13 +286,13 @@ function photoURL(raw, size){
   if (/\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(url) || /freight\.cargo\.site|payload\.cargocollective\.com/.test(url)) return url;
   return null;
 }
-// fotos: cópia local (catalogo-fotos/, gerada por scripts/baixar-fotos-catalogo.py)
+// fotos: cópia local (../../catalogo-fotos/, gerada por scripts/baixar-fotos-catalogo.py)
 // quando existe; senão cai no Drive, que às vezes responde 429 no navegador
 let LOCAL_PHOTOS = {};
 // manifesto: 1 = tem cópia local, 0 = link da planilha não funciona, ausente = artista novo (tenta o Drive)
-const thumbURL = a => LOCAL_PHOTOS[a.slug] === 1 ? `catalogo-fotos/s/${a.slug}.jpg` : LOCAL_PHOTOS[a.slug] === 0 ? null : photoURL(a.photoRaw, 640);   // lista (240px)
-const midURL = a => LOCAL_PHOTOS[a.slug] === 1 ? `catalogo-fotos/t/${a.slug}.jpg` : thumbURL(a);                                                   // hover / abrir (640px)
-const bigURL = a => LOCAL_PHOTOS[a.slug] === 1 ? `catalogo-fotos/${a.slug}.jpg` : LOCAL_PHOTOS[a.slug] === 0 ? null : photoURL(a.photoRaw, 1600);
+const thumbURL = a => LOCAL_PHOTOS[a.slug] === 1 ? `../../catalogo-fotos/s/${a.slug}.jpg` : LOCAL_PHOTOS[a.slug] === 0 ? null : photoURL(a.photoRaw, 640);   // lista (240px)
+const midURL = a => LOCAL_PHOTOS[a.slug] === 1 ? `../../catalogo-fotos/t/${a.slug}.jpg` : thumbURL(a);                                                   // hover / abrir (640px)
+const bigURL = a => LOCAL_PHOTOS[a.slug] === 1 ? `../../catalogo-fotos/${a.slug}.jpg` : LOCAL_PHOTOS[a.slug] === 0 ? null : photoURL(a.photoRaw, 1600);
 function parseHandles(raw){
   return (raw || '').split(/[\s,;/|]+/)
     .map(h => h.replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/[/?].*$/, ''))
@@ -1229,7 +1229,7 @@ async function boot(){
   try{
     [ARTISTS, LOCAL_PHOTOS] = await Promise.all([
       loadArtists(),
-      fetch('catalogo-fotos/manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))
+      fetch('../../catalogo-fotos/manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))
     ]);
   } catch(err){
     listEl.innerHTML = '<li class="msg">Não foi possível carregar os artistas agora. <a href="">Tentar de novo</a></li>';

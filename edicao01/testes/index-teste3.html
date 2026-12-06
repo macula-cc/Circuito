@@ -2,6 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
+<!-- fora do Google por ora (versão antiga/de teste) -->
+<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no, address=no, email=no, date=no">
 <title>Circuito de Ateliês do Centro</title>
@@ -87,23 +89,11 @@
   .hero-splash-bg{ position:absolute; inset:0; z-index:155; background:rgba(216,216,214,0.90);
                     transition:opacity 0.6s ease; }
   .hero-splash-bg.hidden{ opacity:0; pointer-events:none; }
-  .hero-splash-text{ position:absolute; inset:0; z-index:165; pointer-events:none;
-                      display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
-                      padding:clamp(1.6rem, 6vh, 4rem) 1.6rem; text-align:center;
-                      transition:opacity 0.6s ease; }
-  .hero-splash-text.hidden{ opacity:0; }
-  /* TESTE2: mix-blend-mode:difference NÃO funciona de forma confiável aqui
-     (testado com um bloco sólido branco: continuou branco puro, sem
-     inverter) — provavelmente o canvas WebGL do mapa por baixo quebra a
-     cadeia de composição do blend. O título (.splash-title) passou a ser
-     desenhado direto no canvas (ver drawTitleLayer/applyTitleNegativeMask,
-     JS) — mesma técnica do gerador-video.html (destination-in com o
-     próprio traço da cobrinha) — por isso escondido aqui via display:none;
-     só o rótulo de baixo (.splash-label) continua sendo HTML normal. */
-  .splash-title{ display:none; }
-  .splash-label{ font-family:var(--sans-display); font-weight:350; color:var(--ink);
-                 text-transform:uppercase; letter-spacing:-0.025em;
-                 font-size:clamp(1.2rem, 2.8vw, 1.6rem); }
+  /* TESTE3: em vez do título de 2 linhas do teste2, o fundo inteiro vira uma
+     "parede" de 4 faixas de marquee (texto corrido, alternando direção),
+     desenhadas direto no canvas (ver drawMarqueeWallRows/updateMarqueeWallLayout,
+     JS) — mesma técnica de negativo por cima (destination-in com o traço da
+     cobrinha) só que agora contra texto em movimento em vez de estático. */
 
   /* ---------------- Marquee do evento (topo) ----------------
      faixa full-bleed no topo com o nome/data/edição se repetindo em
@@ -568,14 +558,6 @@
   <div class="hero-splash-bg" id="hero-splash-bg"></div>
   <canvas class="hero-snake-canvas" id="hero-snake-canvas"></canvas>
   <div class="map-dim" id="map-dim"></div>
-
-  <div class="hero-splash-text" id="hero-splash-text" aria-hidden="true">
-    <div class="splash-title">
-      <div class="splash-title-name">Ateliês abertos</div>
-      <div class="splash-title-date">18 – 19 de Setembro</div>
-    </div>
-    <div class="splash-label">Circuito de Ateliês do Centro</div>
-  </div>
 
   <div class="event-marquee" aria-hidden="true">
     <div class="marquee-layer"><div class="marquee-track" id="marquee-track"></div></div>
@@ -1143,46 +1125,94 @@ function resizeHeroSnakeCanvas(){
   heroSnakeCanvas.width = window.innerWidth * dpr;
   heroSnakeCanvas.height = window.innerHeight * dpr;
   heroSnakeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  updateTitleLayout();
+  updateMarqueeWallLayout();
 }
 
-// ---------------- TESTE2: título desenhado no canvas (não HTML) ----------------
+// ---------------- TESTE3: parede de marquees desenhada no canvas ----------------
 // mix-blend-mode:difference não funciona de forma confiável nesse contexto
 // (canvas WebGL do mapa por baixo quebra a composição) — então o "negativo"
-// onde a cobrinha cruza o título usa a técnica de verdade do
+// onde a cobrinha cruza o texto usa a técnica de verdade do
 // gerador-video.html: um canvas auxiliar recebe o texto preenchido na cor
 // do fundo do poster, depois um destination-in com o próprio traço (só a
 // parte JÁ VISÍVEL da cobrinha nesse instante) apaga tudo, exceto onde o
 // traço passa — o resultado (só as letras "sob" o traço, na cor do fundo)
 // é desenhado por cima de tudo, criando o efeito de recorte/negativo.
-const HERO_TITLE_L1 = 'Ateliês abertos';
-const HERO_TITLE_L2 = '18 – 19 de Setembro';
+// Em vez de um título estático de 2 linhas (teste2), o fundo inteiro vira
+// N faixas de texto corrido, cada uma ocupando 1/N da altura da tela (soma
+// das faixas = altura total), alternando direção esquerda/direita por linha.
 const HERO_TITLE_BG = '#d8d8d6'; // mesma cor do .hero-splash-bg
-let heroTitleFontSize = 80;
-let heroTitleY1 = 100, heroTitleY2 = 180;
-function updateTitleLayout(){
+const HERO_MARQUEE_ROWS = 4;
+const HERO_MARQUEE_SPEED = 70; // px/s
+const HERO_MARQUEE_FONT_SANS = `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif`;
+const HERO_MARQUEE_FONT_SERIF = `'Instrument Serif', Georgia, 'Iowan Old Style', 'Times New Roman', ui-serif, serif`;
+let heroMarqueeRowHeight = 0;
+let heroMarqueeBaseSize = 0; // tamanho dos itens sans (mesma escala do .marquee-item real)
+let heroMarqueeDateSize = 0; // itens serifados (data/contagem) — 2.2/1.75 maior, igual ao .marquee-date real
+let heroMarqueeGap = 0;
+let heroMarqueeSegments = [];
+let heroMarqueeUnitWidth = 0;
+let heroMarqueeElapsed = 0;
+
+// mesmos pedaços/estilos do .event-marquee real (setupMarquee) — só maiores:
+// rótulo sans maiúsculo, "Ateliês abertos" + data serifada em itálico,
+// "Edição 01" sans em caixa normal, contagem serifada em caixa normal
+function heroMarqueeBuildSegments(){
+  const numAddresses = LOCATIONS.length;
+  const numArtists = LOCATIONS.reduce((sum, l) => sum + l.artistas.length, 0);
+  const segs = [
+    { text: 'CIRCUITO DE ATELIÊS DO CENTRO', font: HERO_MARQUEE_FONT_SANS, size: heroMarqueeBaseSize, weight: 350, italic: false },
+    { text: 'Ateliês abertos ', font: HERO_MARQUEE_FONT_SERIF, size: heroMarqueeDateSize, weight: 400, italic: false },
+    { text: '18 – 19 de Setembro', font: HERO_MARQUEE_FONT_SERIF, size: heroMarqueeDateSize, weight: 400, italic: true },
+    { text: 'Edição 01', font: HERO_MARQUEE_FONT_SANS, size: heroMarqueeBaseSize, weight: 400, italic: false },
+  ];
+  if (numAddresses > 0){
+    segs.push({ text: `${numAddresses} Endereços - ${numArtists} Artistas`, font: HERO_MARQUEE_FONT_SERIF, size: heroMarqueeDateSize, weight: 400, italic: false });
+  }
+  return segs;
+}
+function heroMarqueeFontString(seg){
+  return `${seg.italic ? 'italic ' : ''}${seg.weight} ${seg.size}px ${seg.font}`;
+}
+function updateMarqueeWallLayout(){
   if (!heroSnakeCtx) return;
-  const targetW = window.innerWidth * 0.58;
-  const ref = 100;
-  heroSnakeCtx.font = `${ref}px 'Instrument Serif', Georgia, serif`;
-  const w1 = heroSnakeCtx.measureText(HERO_TITLE_L1).width;
-  heroSnakeCtx.font = `italic ${ref}px 'Instrument Serif', Georgia, serif`;
-  const w2 = heroSnakeCtx.measureText(HERO_TITLE_L2).width;
-  const maxW = Math.max(w1, w2) || 1;
-  heroTitleFontSize = (targetW / maxW) * ref;
-  const topMargin = Math.max(56, window.innerHeight * 0.07);
-  heroTitleY1 = topMargin + heroTitleFontSize * 0.85;
-  heroTitleY2 = heroTitleY1 + heroTitleFontSize * 0.92;
+  heroMarqueeRowHeight = window.innerHeight / HERO_MARQUEE_ROWS;
+  heroMarqueeBaseSize = heroMarqueeRowHeight * 0.98;
+  heroMarqueeDateSize = heroMarqueeBaseSize * (2.2/1.75); // mesma proporção do CSS real
+  heroMarqueeGap = heroMarqueeBaseSize * 0.5; // equivalente ao padding:0 0.3em de cada .marquee-item
+  heroMarqueeSegments = heroMarqueeBuildSegments();
+  let w = 0;
+  heroMarqueeSegments.forEach(seg => {
+    heroSnakeCtx.font = heroMarqueeFontString(seg);
+    w += heroSnakeCtx.measureText(seg.text).width + heroMarqueeGap;
+  });
+  heroMarqueeUnitWidth = w || 1;
+}
+// desenha as N faixas tiladas horizontalmente (uma repetição dos segmentos
+// atrás da outra, com wraparound contínuo pra cobrir a tela inteira) — usada
+// tanto pra camada visível (ink) quanto pro canvas auxiliar do negativo,
+// garantindo que as duas fiquem sempre alinhadas pixel a pixel
+function drawMarqueeWallRows(ctx){
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const vw = window.innerWidth;
+  for (let row = 0; row < HERO_MARQUEE_ROWS; row++){
+    const dir = row % 2 === 0 ? -1 : 1; // linhas pares correm pra esquerda, ímpares pra direita
+    const y = heroMarqueeRowHeight * row + heroMarqueeRowHeight / 2;
+    const rawOffset = (heroMarqueeElapsed * HERO_MARQUEE_SPEED * dir) % heroMarqueeUnitWidth;
+    const baseOffset = rawOffset > 0 ? rawOffset - heroMarqueeUnitWidth : rawOffset;
+    for (let tileStart = baseOffset; tileStart < vw; tileStart += heroMarqueeUnitWidth){
+      let x = tileStart;
+      heroMarqueeSegments.forEach(seg => {
+        ctx.font = heroMarqueeFontString(seg);
+        ctx.fillText(seg.text, x, y);
+        x += ctx.measureText(seg.text).width + heroMarqueeGap;
+      });
+    }
+  }
 }
 function drawHeroTitleLayer(){
   const ctx = heroSnakeCtx;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#111111';
-  ctx.font = `${heroTitleFontSize}px 'Instrument Serif', Georgia, serif`;
-  ctx.fillText(HERO_TITLE_L1, window.innerWidth/2, heroTitleY1);
-  ctx.font = `italic ${heroTitleFontSize}px 'Instrument Serif', Georgia, serif`;
-  ctx.fillText(HERO_TITLE_L2, window.innerWidth/2, heroTitleY2);
-  ctx.textAlign = 'left';
+  drawMarqueeWallRows(ctx);
 }
 function flattenHeroSnakeLegs(legs){
   const out = [];
@@ -1200,11 +1230,7 @@ function applyHeroTitleNegativeMask(visiblePoints){
   const octx = off.getContext('2d');
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
   octx.fillStyle = HERO_TITLE_BG;
-  octx.textAlign = 'center'; octx.textBaseline = 'alphabetic';
-  octx.font = `${heroTitleFontSize}px 'Instrument Serif', Georgia, serif`;
-  octx.fillText(HERO_TITLE_L1, window.innerWidth/2, heroTitleY1);
-  octx.font = `italic ${heroTitleFontSize}px 'Instrument Serif', Georgia, serif`;
-  octx.fillText(HERO_TITLE_L2, window.innerWidth/2, heroTitleY2);
+  drawMarqueeWallRows(octx);
   octx.globalCompositeOperation = 'destination-in';
   octx.lineWidth = heroSnakeWidth;
   octx.lineCap = 'round';
@@ -1321,6 +1347,7 @@ function heroSnakeLoop(ts){
   if (heroSnakeLastTs == null) heroSnakeLastTs = ts;
   const dt = Math.min(0.1, (ts - heroSnakeLastTs) / 1000);
   heroSnakeLastTs = ts;
+  if (!heroShrunk) heroMarqueeElapsed += dt;
 
   if (heroSnakePhase === 'drawing'){
     const { dist, finished } = heroSnakeAdvanceLegs(dt);
@@ -1830,13 +1857,11 @@ function shrinkHero(e){
   const snakeCanvas = document.getElementById('hero-snake-canvas');
   if (snakeCanvas) snakeCanvas.classList.add('hidden');
   stopHeroSnake();
-  // TESTE2: fundo cinza e texto do poster somem junto (fade simultâneo com
-  // a marca acima — como ela nunca foi reenquadrada, o que se via atrás do
-  // cinza já batia com o mapa real; some tudo junto, sem salto)
+  // TESTE3: fundo cinza (e a parede de marquees desenhada nele) some junto
+  // com a marca — como ela nunca foi reenquadrada, o que se via atrás do
+  // cinza já batia com o mapa real; some tudo junto, sem salto
   const splashBg = document.getElementById('hero-splash-bg');
   if (splashBg) splashBg.classList.add('hidden');
-  const splashText = document.getElementById('hero-splash-text');
-  if (splashText) splashText.classList.add('hidden');
   // TESTE2: marquee do topo e toggle mapa/lista/sobre ficavam escondidos
   // atrás do poster (ver .revealed no CSS) — só aparecem agora, junto com
   // o resto do mapa
