@@ -187,9 +187,10 @@ function ascent(c, font, size){
 }
 function drawText(c, s, color){
   c.fillStyle = color; c.textBaseline = 'alphabetic'; c.textAlign = 'left';
-  const topLine = (top) => {
-    const base = top * s + ascent(c, `400 ${43.706 * s}px "Instrument Serif"`, 43.706 * s);
+  // linha de texto centralizada (pelas maiúsculas) na faixa entre a borda e a linha: centro em cy (unidades do artboard)
+  const topLine = (cy) => {
     c.font = `400 ${35.936 * s}px Inter`;
+    const base = cy * s + c.measureText('H').actualBoundingBoxAscent / 2;
     const t1 = 'CIRCUITO DE ATELIÊS DO CENTRO';
     c.fillText(t1, 33 * s, base);
     const w1 = c.measureText(t1).width;
@@ -198,11 +199,14 @@ function drawText(c, s, color){
     c.font = `400 ${43.706 * s}px "Instrument Serif"`;
     c.fillText('Edição II: Presente de Natal', 33 * s + w1 + gap, base);
   };
-  topLine(15); topLine(1269);
+  topLine(103 / 2); topLine((1247 + H) / 2);   // faixa de cima: 0–103 · faixa de baixo: 1247–1350
+  // duas linhas de 2px, de ponta a ponta, na cor do texto, à mesma distância do topo e da base (a de baixo é a referência: y=1245–1247,
+  // então a de cima fica em y=103–105)
+  c.fillRect(0, 103 * s, W * s, 2 * s); c.fillRect(0, 1245 * s, W * s, 2 * s);
   c.font = `400 ${212.464 * s}px Inter`;
-  c.fillText('11&12 Dez', 34 * s, 944.4 * s + ascent(c, `400 ${212.464 * s}px Inter`, 212.464 * s));
+  c.fillText('11&12 Dez', 34 * s, 919.4 * s + ascent(c, `400 ${212.464 * s}px Inter`, 212.464 * s));
   c.font = `400 ${65 * s}px Inter`;
-  c.fillText('circuitodeateliesdocentro.com.br', 34 * s, 1166 * s + ascent(c, `400 ${65 * s}px Inter`, 65 * s));
+  c.fillText('circuitodeateliesdocentro.com.br', 34 * s, 1141 * s + ascent(c, `400 ${65 * s}px Inter`, 65 * s));
 }
 function render(c, s, forPreview){
   const w = W * s, h = H * s;
