@@ -1032,6 +1032,7 @@ function syncAllMarkers(){
             local: loc.local || ''
           });
         }
+        setInfoOpen(false);   // clicou num ponto: o cartão informativo vira só a legendinha
         focusMapOnLocation(loc); openDrawer(loc.id);
       });
       const marker = new maplibregl.Marker({ element: el, anchor:'center' }).setLngLat(pos).addTo(map);
@@ -2082,7 +2083,14 @@ const switchListBtn = document.getElementById('switch-list');
 
 // cartão informativo: começa fechado (só a legendinha), abre sozinho quando a cobrona some (ver shrinkHero); o X fecha; clicar na legendinha abre de novo
 const infoEl = document.getElementById('info');
-function setInfoOpen(open){ infoEl.classList.toggle('open', open); infoEl.setAttribute('aria-expanded', String(open)); }
+// o cartão aberto fecha sozinho depois de 1 minuto (ou quando um ponto do mapa é clicado, ver os pins)
+const INFO_AUTO_CLOSE_MS = 60000;
+let infoTimer = 0;
+function setInfoOpen(open){
+  infoEl.classList.toggle('open', open); infoEl.setAttribute('aria-expanded', String(open));
+  clearTimeout(infoTimer);
+  if (open) infoTimer = setTimeout(() => setInfoOpen(false), INFO_AUTO_CLOSE_MS);
+}
 document.getElementById('info-close').addEventListener('click', e => { e.stopPropagation(); setInfoOpen(false); });
 infoEl.addEventListener('click', () => { if (!infoEl.classList.contains('open')) setInfoOpen(true); });
 
