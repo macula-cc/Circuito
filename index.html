@@ -296,7 +296,7 @@
      sem precisar trocar de display — dá pra ir de lista pra sobre e
      voltar com uma transição suave em vez de um corte seco. */
   .list-page{ position:fixed; inset:0; background:var(--paper);
-              overflow-y:auto; -webkit-overflow-scrolling:touch; }
+              overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; }   /* nunca rola de lado: nome grande demais é cortado (…) */
 
   /* padding-bottom generoso pra o último item da lista não ficar embaixo
      do toggle mapa/lista/sobre, que é fixed e fica sobreposto ao final
@@ -348,7 +348,7 @@
   .row-open:empty{ display:none; }
   .row-open .day-label, .row-open .day-pill{ font-size:1em; }
   @media (max-width:640px){ .row-text{ flex-direction:column; align-items:flex-start; gap:6px; } .row-open{ font-size:12px; } }
-  .name{ font-size:clamp(1.2rem, .7rem + 2.1vw, 3rem); line-height:1.3; letter-spacing:-.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .name{ font-size:clamp(1.2rem, .7rem + 2.1vw, 3rem); line-height:1.3; letter-spacing:-.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }   /* max-width: no celular o nome fica numa coluna (flex-start) e sem isso crescia pra largura do texto */
   .ig{ flex:none; font-size:clamp(.8rem, .62rem + .75vw, 1.25rem); white-space:nowrap; }
   .msg{ padding:var(--pad); font-size:var(--body); color:var(--mid); }
   .msg a{ text-decoration:underline; text-underline-offset:3px; color:var(--ink); }
