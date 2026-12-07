@@ -265,6 +265,9 @@
   .maplibregl-popup-content{ border-radius:2px !important; box-shadow:0 8px 24px rgba(0,0,0,0.18) !important;
                               font-family:var(--sans-display); font-size:0.79rem; color:var(--ink); padding:0.7rem 0.9rem !important; }
   .maplibregl-popup-tip{ box-shadow:0 8px 24px rgba(0,0,0,0.1) !important; }
+  .maplibregl-popup-close-button{ position:absolute !important; top:8px; right:8px; background:none !important; }
+  .maplibregl-popup-close-button:hover{ opacity:.55; }
+  .maplibregl-popup-content{ padding-right:2rem !important; }
 
   /* crédito de OSM/OpenFreeMap discreto (mas sempre visível — é exigência de
      licença, não só estética) — texto/fundo mais fracos que o padrão do
@@ -380,18 +383,16 @@
   .drawer-addr:empty{ display:none; }
   .drawer-title{ font-family:var(--sans-display); font-weight:400; font-size:1.57rem; letter-spacing:-0.02em; margin:0 0 0.15rem; line-height:1.2; }
 
-  /* botão fechar em círculo — mesmo visual no drawer, no lightbox e no
-     "sobre"; só a posição (pra alinhar com o título de cada um) muda */
-  .icon-close{ width:26px; height:26px; border-radius:50%; background:rgba(0,0,0,0.3); color:#333;
-               backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
-               border:none; cursor:pointer; padding:0;
-               display:flex; align-items:center; justify-content:center;
-               transition:background 0.15s ease; }
-  .icon-close svg{ display:block; }
-  .icon-close:hover{ background:rgba(0,0,0,0.44); }
+  /* botão fechar: o X simples do pop-up (assets/popup-fechar.svg usado como máscara, pra poder ser preto ou branco). O do pop-up em si fica rosa. */
+  .x-close, .maplibregl-popup-close-button{ position:relative; flex:none; width:17px; height:17px; padding:0; border:0; background:none; cursor:pointer;
+               color:#000; font-size:0; line-height:0; }
+  .x-close::before, .maplibregl-popup-close-button::before{ content:''; position:absolute; inset:0; background:currentColor;
+               -webkit-mask:url(assets/popup-fechar.svg) center / 100% 100% no-repeat; mask:url(assets/popup-fechar.svg) center / 100% 100% no-repeat; }
+  .x-close::after{ content:''; position:absolute; inset:-12px; }   /* área de toque maior que o X */
+  .x-close:hover{ opacity:.55; }
 
   /* alinhado verticalmente com a primeira linha do drawer-title */
-  .drawer-close{ position:absolute; top:27px; right:1rem; }
+  .drawer-close{ position:absolute; top:27px; right:1rem; }   /* X preto no fundo branco do drawer */
 
   .drawer-list{ overflow-y:auto; -webkit-overflow-scrolling:touch; padding:1rem 1.6rem calc(1.6rem + env(safe-area-inset-bottom)); }
   /* minmax(0,1fr) em vez de 1fr: sem isso, uma coluna com texto mais longo
@@ -447,13 +448,8 @@
   .a-name-w{ color:var(--ink); }
   .a-top.has-photo .a-name-w{ color:#fff; }
   .artist.revealed .a-name span{ transform:none; transition:transform 1s var(--ease); }
-  .a-close{ display:none; /* o fechar agora é a barra da esquerda (#bar-left) */ position:absolute; top:var(--pad); right:var(--pad); z-index:3; cursor:pointer; font-family:var(--sans-display); font-weight:400; font-size:.79rem;
-            color:var(--ink); width:clamp(32px, 3.2vw, 46px); aspect-ratio:1; padding:0; place-items:center; border-radius:50%;
-            background:rgba(200,200,200,.55); backdrop-filter:blur(18px) saturate(180%); -webkit-backdrop-filter:blur(18px) saturate(180%);
-            border:1px solid rgba(255,255,255,.4); box-shadow:0 3px 12px rgba(0,0,0,.22); transition:transform .4s var(--ease), background .2s ease; }
-  .a-close::before, .a-close::after{ content:''; position:absolute; width:38%; height:1.5px; background:var(--ink); border-radius:2px; }
-  .a-close::before{ transform:rotate(45deg); } .a-close::after{ transform:rotate(-45deg); }
-  .a-close:hover{ transform:scale(1.12); background:rgba(255,255,255,.45); }
+  .a-close{ position:absolute; top:var(--pad); right:var(--pad); z-index:3; }   /* preto sobre o lima (sem foto), branco sobre a foto */
+  .a-top.has-photo .a-close{ color:#fff; }
   /* "Aberto:" + chips na página do artista: mesmo tamanho do corpo de texto, chips crescem junto (medidas em em) */
   .a-open{ display:flex; flex-wrap:wrap; align-items:center; gap:.4em; margin:0 0 .9em; font-size:var(--body); line-height:1.25; }
   .a-open:empty{ display:none; }
@@ -587,7 +583,7 @@
 <div class="overlay" id="overlay"></div>
 <div class="drawer" id="drawer">
   <div class="drawer-head">
-    <button class="drawer-close icon-close" id="drawer-close" aria-label="Fechar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6L18 18M18 6L6 18"/></svg></button>
+    <button class="drawer-close x-close" id="drawer-close" aria-label="Fechar"></button>
     <div class="drawer-title" id="drawer-local">—</div>
     <div class="drawer-addr" id="drawer-endereco"></div>
   </div>
@@ -598,7 +594,7 @@
   <div class="a-top" id="aTop">
     <div class="a-hero" id="aHero">
       <div class="a-photo" id="aPhoto"></div>
-      <button class="a-close" id="aClose" aria-label="Fechar"></button>
+      <button class="a-close x-close" id="aClose" aria-label="Fechar"></button>
     </div>
     <div class="a-namebar" id="aNameBar">
       <h1 class="a-name" id="aName"><span></span></h1>
