@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="interacted">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -80,7 +80,7 @@
      de outro ponto), sem os pinos numerados (só a linha), com o gradiente
      escuro->cinza claro por perna (ver heroStrokeLegsInRange, JS). Fica
      ACIMA do mapa, da legenda e do popup (que ficam por baixo dela no primeiro momento). Some
-     junto com o overlay quando o hero encolhe (ver shrinkHero). O
+     na primeira atividade da pessoa (ver screensaver, JS). O
      nome/data/edição do evento vivem só na marquee do topo (ver
      .event-marquee), não tem mais texto por cima da marca. */
   /* width/height:100% explícitos são necessários aqui: canvas é elemento
@@ -88,7 +88,9 @@
      sem width/height definido usa o tamanho intrínseco (os atributos
      width/height em pixels físicos setados via JS) em vez de esticar pro
      viewport — mesmo problema já resolvido antes no cursor customizado. */
-  .hero-snake-canvas{ position:absolute; inset:0; width:100%; height:100%; z-index:160; pointer-events:none;
+  /* screensaver: fica fixo por cima de TUDO (barras, mapa, lista, drawer, página do artista), sem interceptar cliques.
+     Escondido por padrão; aparece depois de 1 min sem atividade e some no primeiro movimento/toque/tecla. */
+  .hero-snake-canvas{ position:fixed; inset:0; width:100%; height:100%; z-index:5000; pointer-events:none;
                        transition:opacity 0.6s ease; }
   .hero-snake-canvas.hidden{ opacity:0; }
 
@@ -331,10 +333,6 @@
           transition:width .6s var(--ease), height .6s var(--ease); }
   .thumb i{ position:absolute; inset:0; background:center / cover no-repeat; opacity:0; transition:opacity .6s ease; }
   .thumb.loaded i{ opacity:1; }
-  @media (hover:hover){
-    .row:hover .thumb, .row:focus-within .thumb{ width:calc(var(--thumb-w) * 2.6); height:calc(var(--thumb-h) * 2.6); }
-    .row:hover .thumb{ transition-delay:.35s; } /* só ao entrar com o mouse; ao sair, volta na hora */
-  }
   /* nome + situação na edição: lado a lado no desktop, a situação embaixo do nome no celular */
   .row-text{ flex:1; min-width:0; display:flex; align-items:center; gap:clamp(10px, 1.6vw, 24px); }
   .row-open{ flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:14px; line-height:normal; }
@@ -343,7 +341,6 @@
   @media (max-width:640px){ .row-text{ flex-direction:column; align-items:flex-start; gap:6px; } .row-open{ font-size:12px; } }
   .name{ font-size:clamp(1.2rem, .7rem + 2.1vw, 3rem); line-height:1.3; letter-spacing:-.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .ig{ flex:none; font-size:clamp(.8rem, .62rem + .75vw, 1.25rem); white-space:nowrap; }
-  .ig:hover{ text-decoration:underline; text-underline-offset:3px; }
   .msg{ padding:var(--pad); font-size:var(--body); color:var(--mid); }
   .msg a{ text-decoration:underline; text-underline-offset:3px; color:var(--ink); }
 
@@ -568,7 +565,6 @@
     <button class="info-close" id="info-close" aria-label="Fechar"><img src="assets/popup-fechar-rosa.svg" alt=""></button>
   </div>
 
-  <canvas class="hero-snake-canvas" id="hero-snake-canvas"></canvas>
 </div>
 
 <!-- moldura do Figma: por cima de tudo (menos drawer e página do artista) -->
@@ -610,6 +606,9 @@
     <div class="a-igs" id="aIgs"></div>
   </div>
 </section>
+
+<!-- screensaver: a "cobrona" desenha por cima de tudo depois de 1 min sem atividade (ver "screensaver" no JS) -->
+<canvas class="hero-snake-canvas hidden" id="hero-snake-canvas" aria-hidden="true"></canvas>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
@@ -710,6 +709,7 @@ function setupMarquee(){
 }
 // velocidade constante em px/s (proporcional ao tamanho da fonte): a duração fixa de 180s
 // deixava o marquee mais lento a cada item que saía do grupo, porque o segmento ficava mais curto
+window.addEventListener('resize', () => setMarqueeSpeed());
 function setMarqueeSpeed(){
   const track = document.getElementById('marquee-track');
   const seg = track && track.firstElementChild, item = seg && seg.querySelector('.marquee-item');
@@ -1236,7 +1236,7 @@ function frameMapToPoints(){
    depois apaga tudo de uma vez, recomeça de outro ponto aleatório) —
    adaptado pra usar as coordenadas REAIS do mapa (map.project) e, a
    pedido, SEM os pinos numerados: só a linha/traço, nada de círculos.
-   Some junto com o overlay quando o hero encolhe (ver shrinkHero).
+   Hoje só roda como screensaver (ver startScreensaver).
    ============================================================ */
 let heroSnakeCanvas = null, heroSnakeCtx = null;
 let heroSnakeLegs = [];
@@ -1477,16 +1477,23 @@ function heroSnakeLoop(ts){
   drawHeroSnakeFrame();
 }
 
-function startHeroSnake(){
+// prepara o canvas uma vez só (não começa a desenhar — isso é o screensaver, ver abaixo)
+function initHeroSnake(){
   heroSnakeCanvas = document.getElementById('hero-snake-canvas');
   if (!heroSnakeCanvas) return;
   heroSnakeCtx = heroSnakeCanvas.getContext('2d');
   resizeHeroSnakeCanvas();
   window.addEventListener('resize', resizeHeroSnakeCanvas);
-  window.addEventListener('resize', setMarqueeSpeed);
+}
+// recomeça a desenhar do zero; devolve false se ainda não dá (mapa/pontos não prontos)
+function startHeroSnake(){
+  if (!heroSnakeCanvas || !heroSnakeCtx) return false;
+  resizeHeroSnakeCanvas();
   startHeroSnakeCycle();
+  if (!heroSnakeLegs.length) return false;
   heroSnakeActive = true;
   if (!heroSnakeRafId) heroSnakeRafId = requestAnimationFrame(heroSnakeLoop);
+  return true;
 }
 function stopHeroSnake(){
   heroSnakeActive = false;
@@ -1546,7 +1553,7 @@ function initMap(){
       syncAllMarkers();
       addStationMarkers();
       locateUserAutomatically();
-      if (!heroShrunk) startHeroSnake(); // TESTE: cobrinha atrás do overlay vermelho
+      initHeroSnake();   // a cobrona só desenha como screensaver (ver armScreensaver)
     });
 
     // Duplo-toque pra dar zoom: escuta touchstart/touchend crus, direto no
@@ -2113,32 +2120,40 @@ function focusMapOnLocation(loc){
   });
 }
 
-// ---------------- hero: marca (cobrona) some no primeiro toque, marquee do topo fica ----------------
-let heroShrunk = false;
-
-function shrinkHero(e){
-  if (heroShrunk) return;
-  // ignora eventos sintéticos (disparados por script, não por uma ação real
-  // da pessoa) — algumas extensões de navegador injetam eventos de teclado
-  // na página, e isso não deve contar como "o usuário interagiu".
-  if (e && e.isTrusted === false) return;
-  heroShrunk = true;
-  // a marca (cobrona) some, e para de animar (sem gasto de CPU desenhando
-  // algo que não aparece mais) — a marquee do topo (.event-marquee)
-  // continua visível/rodando normalmente, só troca de cinza chapado+preto
-  // pro degradê+branco de sempre (ver .interacted no CSS)
-  const snakeCanvas = document.getElementById('hero-snake-canvas');
-  if (snakeCanvas) snakeCanvas.classList.add('hidden');
-  document.documentElement.classList.add('interacted');   // topo vira degradê, base vira rosa com o botão ativo lima
-  setTimeout(() => setInfoOpen(true), 500);                 // o cartão informativo começa fechado (só a legenda) e abre quando a cobrona sai
-  stopHeroSnake();
-  document.removeEventListener('pointerdown', shrinkHero);
-  document.removeEventListener('wheel', shrinkHero);
-  document.removeEventListener('keydown', shrinkHero);
+// ---------------- screensaver: a cobrona desenha por cima de tudo depois de 1 min sem atividade ----------------
+// o site abre já colorido (html.interacted desde o começo). Qualquer atividade REAL da pessoa (mouse, toque, rolagem, tecla)
+// zera o cronômetro e, se a cobrona estiver na tela, faz ela sumir. Passou 1 min parado: ela volta a desenhar.
+const SCREENSAVER_IDLE_MS = 60000;
+let screensaverTimer = 0, screensaverOn = false, screensaverStopTimer = 0;
+function startScreensaver(){
+  if (screensaverOn) return;
+  if (!startHeroSnake()){ armScreensaver(); return; }   // mapa/pontos ainda não prontos: tenta de novo daqui a 1 min
+  screensaverOn = true;
+  clearTimeout(screensaverStopTimer);
+  heroSnakeCanvas.classList.remove('hidden');
 }
-document.addEventListener('pointerdown', shrinkHero, { passive:true });
-document.addEventListener('wheel', shrinkHero, { passive:true });
-document.addEventListener('keydown', shrinkHero);
+function stopScreensaver(){
+  if (!screensaverOn) return;
+  screensaverOn = false;
+  heroSnakeCanvas.classList.add('hidden');
+  // deixa o fade-out terminar antes de parar de desenhar
+  clearTimeout(screensaverStopTimer);
+  screensaverStopTimer = setTimeout(() => { if (!screensaverOn) stopHeroSnake(); }, 700);
+}
+function armScreensaver(){
+  clearTimeout(screensaverTimer);
+  screensaverTimer = setTimeout(startScreensaver, SCREENSAVER_IDLE_MS);
+}
+function onUserActivity(e){
+  // ignora eventos sintéticos (disparados por script, não por uma ação real da pessoa) — algumas extensões
+  // de navegador injetam eventos de teclado na página, e isso não deve contar como atividade.
+  if (e && e.isTrusted === false) return;
+  stopScreensaver();
+  armScreensaver();
+}
+['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart', 'scroll'].forEach(ev =>
+  document.addEventListener(ev, onUserActivity, { passive:true, capture:true }));
+armScreensaver();
 
 // ---------------- troca de modo (mapa / lista / sobre) ----------------
 // o .hero (mapa) sobe como cortina revelando a .list-page (branca, fica
@@ -2149,7 +2164,7 @@ const aboutPage = document.getElementById('about-page');
 const switchMapBtn = document.getElementById('switch-map');
 const switchListBtn = document.getElementById('switch-list');
 
-// cartão informativo: começa fechado (só a legendinha), abre sozinho quando a cobrona some (ver shrinkHero); o X fecha; clicar na legendinha abre de novo
+// cartão informativo: começa fechado (só a legendinha), abre sozinho ao carregar a página; o X fecha; clicar na legendinha abre de novo
 const infoEl = document.getElementById('info');
 // o cartão aberto fecha sozinho depois de 1 minuto (ou quando um ponto do mapa é clicado, ver os pins)
 const INFO_AUTO_CLOSE_MS = 60000;
@@ -2207,6 +2222,7 @@ async function boot(){
   renderEnderecos();
   fitBig(); document.fonts.ready.then(fitBig);
   route();
+  setTimeout(() => setInfoOpen(true), 800);   // o cartão informativo abre sozinho ao carregar (ver setInfoOpen)
 }
 boot();
 </script>
