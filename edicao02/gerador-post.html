@@ -208,8 +208,22 @@ function drawText(c, s, color){
   // duas linhas de 2px, de ponta a ponta, na cor do texto, à mesma distância do topo e da base (a de baixo é a referência: y=1245–1247,
   // então a de cima fica em y=103–105)
   c.fillRect(0, 103 * s, W * s, 2 * s); c.fillRect(0, 1245 * s, W * s, 2 * s);
-  c.font = `400 ${212.464 * s}px Inter`;
-  c.fillText('11&12 Dez', 34 * s, 919.4 * s + ascent(c, `400 ${212.464 * s}px Inter`, 212.464 * s));
+  // data: "11&12 Dezembro" (Frame 140) — 143,46px, tracking -4% (-5,7384px), espaço com -25,8228px
+  {
+    const fs = 143.46 * s, ls = -5.7384 * s, lsSpace = -25.8228 * s;
+    const f = `400 ${fs}px Inter`;
+    c.font = f;
+    const baseY = 991 * s + ascent(c, f, fs);
+    const hasLS = 'letterSpacing' in c;
+    let x = 34 * s;
+    const run = (txt, spacing) => {
+      if (hasLS){ c.letterSpacing = spacing + 'px'; c.fillText(txt, x, baseY); x += c.measureText(txt).width; c.letterSpacing = '0px'; }
+      else { for (const ch of txt){ c.fillText(ch, x, baseY); x += c.measureText(ch).width + spacing; } }
+    };
+    run('11&12', ls);
+    run(' ', lsSpace);
+    run('Dezembro', ls);
+  }
   c.font = `400 ${65 * s}px Inter`;
   c.fillText('circuitodeateliesdocentro.com.br', 34 * s, 1141 * s + ascent(c, `400 ${65 * s}px Inter`, 65 * s));
 }
@@ -320,7 +334,7 @@ $('btnBaixar').addEventListener('click', async () => {
 redraw();
 Promise.all([
   document.fonts.load('400 36px Inter'), document.fonts.load('400 44px "Instrument Serif"'), document.fonts.load('italic 400 44px "Instrument Serif"'),
-  document.fonts.load('400 212px Inter')
+  document.fonts.load('400 143px Inter')
 ]).then(() => document.fonts.ready).then(() => { glowCache.clear(); redraw(); }).catch(redraw);
 </script>
 </body>
