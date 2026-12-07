@@ -178,6 +178,12 @@
   html.interacted .bar-left{ background:#FFFFFF; }
   html.interacted .bar-right:hover{ background:#ECECF3; }
   .bar-left span{ transform:rotate(180deg); }   /* lê de baixo pra cima */
+  /* página do artista (Figma 37:676): a barra da esquerda continua, sem fundo nem brilho, por cima da página, vira altura toda
+     e funciona como botão de fechar (volta pra home). A página ganha um recuo da largura da barra. */
+  .bar-left{ cursor:default; transition:background 0.6s ease, box-shadow 0.6s ease, top 0.4s ease, bottom 0.4s ease; }
+  body.artist-open .bar-left, html.interacted body.artist-open .bar-left{ z-index:1020; top:0; bottom:0; background:transparent; box-shadow:none; cursor:pointer; }
+  body.artist-open .bar-left span{ transition:opacity .2s ease; }
+  body.artist-open .bar-left:hover span{ opacity:.5; }
   .bar-right{ right:0; cursor:pointer; transition:background 0.2s ease; }
   .bar-right:hover{ background:#E8E8EF; }
   .bar-bottom{ position:fixed; left:0; right:0; bottom:0; z-index:640; display:flex; height:calc(var(--bar-b) + env(safe-area-inset-bottom));
@@ -425,7 +431,7 @@
   /* ---------- página do artista ---------- */
   .artist{ position:fixed; inset:0; z-index:1000; background:var(--paper); overflow-y:auto; overscroll-behavior:contain;
            visibility:hidden; opacity:0; pointer-events:none; }
-  .artist{ outline:none; }
+  .artist{ outline:none; padding-left:var(--bar-s); box-sizing:border-box; }
   .artist.open{ visibility:visible; pointer-events:auto; }
   .a-hero{ position:relative; height:100vh; height:100svh; background:var(--green); overflow:hidden; }
   .a-photo{ position:absolute; inset:0; background:center / cover no-repeat; }
@@ -441,8 +447,8 @@
   .a-name-w{ color:var(--ink); }
   .a-top.has-photo .a-name-w{ color:#fff; }
   .artist.revealed .a-name span{ transform:none; transition:transform 1s var(--ease); }
-  .a-close{ position:absolute; top:var(--pad); right:var(--pad); z-index:3; cursor:pointer; font-family:var(--sans-display); font-weight:400; font-size:.79rem;
-            color:var(--ink); width:clamp(32px, 3.2vw, 46px); aspect-ratio:1; padding:0; display:grid; place-items:center; border-radius:50%;
+  .a-close{ display:none; /* o fechar agora é a barra da esquerda (#bar-left) */ position:absolute; top:var(--pad); right:var(--pad); z-index:3; cursor:pointer; font-family:var(--sans-display); font-weight:400; font-size:.79rem;
+            color:var(--ink); width:clamp(32px, 3.2vw, 46px); aspect-ratio:1; padding:0; place-items:center; border-radius:50%;
             background:rgba(200,200,200,.55); backdrop-filter:blur(18px) saturate(180%); -webkit-backdrop-filter:blur(18px) saturate(180%);
             border:1px solid rgba(255,255,255,.4); box-shadow:0 3px 12px rgba(0,0,0,.22); transition:transform .4s var(--ease), background .2s ease; }
   .a-close::before, .a-close::after{ content:''; position:absolute; width:38%; height:1.5px; background:var(--ink); border-radius:2px; }
@@ -571,7 +577,7 @@
 <div class="event-marquee" aria-hidden="true">
   <div class="marquee-layer"><div class="marquee-track" id="marquee-track"></div></div>
 </div>
-<div class="bar-side bar-left" aria-hidden="true"><span>Circuito de Ateliês do Centro</span></div>
+<button class="bar-side bar-left" id="bar-left" type="button" tabindex="-1" aria-label="Voltar para a home"><span>Circuito de Ateliês do Centro</span></button>
 <button class="bar-side bar-right" id="about-btn" aria-label="Sobre"><span>Sobre</span></button>
 <div class="bar-bottom" role="group" aria-label="Mapa ou lista de artistas">
   <button id="switch-map" class="active">Mapa</button>
@@ -2098,6 +2104,8 @@ function route(){
 }
 window.addEventListener('hashchange', route);
 $('#aClose').addEventListener('click', () => { openedFromList ? history.back() : (location.hash = '#/'); });
+// a barra da esquerda fecha a página do artista (e volta pra home); fora dela não faz nada
+$('#bar-left').addEventListener('click', () => { if (current) $('#aClose').click(); });
 window.addEventListener('resize', () => { fitBig(); if (current) fitName(); });
 
 // ---------------- TESTE: "sobre" descortinado (mapa sobe/desce como cortina) ----------------
