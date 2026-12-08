@@ -181,7 +181,8 @@
   /* página do artista (Figma 37:676): a barra da esquerda continua, sem fundo nem brilho, por cima da página, vira altura toda
      e funciona como botão de fechar (volta pra home). A página ganha um recuo da largura da barra. */
   .bar-left{ cursor:default; transition:background 0.6s ease, box-shadow 0.6s ease, top 0.4s ease, bottom 0.4s ease; }
-  body.artist-open .bar-left, html.interacted body.artist-open .bar-left{ z-index:1020; top:0; bottom:0; background:transparent; box-shadow:none; cursor:pointer; }
+  /* fundo branco OPACO (sem brilho): se fosse transparente, a página preta do "Sobre" — que fica parada atrás desta barra — aparecia na transição de volta */
+  body.artist-open .bar-left, html.interacted body.artist-open .bar-left{ z-index:1020; top:0; bottom:0; background:#fff; box-shadow:none; cursor:pointer; }
   body.artist-open .bar-left span{ transition:opacity .2s ease; }
   body.artist-open .bar-left:hover span{ opacity:.5; }
   .bar-right{ right:0; cursor:pointer; transition:background 0.2s ease; }
@@ -448,8 +449,9 @@
   .a-name-w{ color:var(--ink); }
   .a-top.has-photo .a-name-w{ color:#fff; }
   .artist.revealed .a-name span{ transform:none; transition:transform 1s var(--ease); }
-  .a-close{ position:absolute; top:var(--pad); right:var(--pad); z-index:3; }   /* preto sobre o lima (sem foto), branco sobre a foto */
-  .a-top.has-photo .a-close{ color:#fff; }
+  /* fechar da página do artista: X simples no canto de cima à direita da foto; a cor (preto/branco) é escolhida por contraste com a foto atrás dele (ver updateCloseContrast) */
+  .a-close{ position:absolute; top:16px; right:16px; z-index:3; color:#000; }
+  .a-close:hover{ opacity:1; }
   /* "Aberto:" + chips na página do artista: mesmo tamanho do corpo de texto, chips crescem junto (medidas em em) */
   .a-open{ display:flex; flex-wrap:wrap; align-items:center; gap:.4em; margin:0 0 .9em; font-size:var(--body); line-height:1.25; }
   .a-open:empty{ display:none; }
@@ -2022,9 +2024,39 @@ function fillArtist(a){
   if (bigURL(a)) loadImg(bigURL(a), true).then(img => {
     if (!img) return;
     a.bigSrc = img.src;
-    if (current === a){ aPhoto.style.backgroundImage = `url("${img.src}")`; aTop.classList.add('has-photo'); }
+    if (current === a){ aPhoto.style.backgroundImage = `url("${img.src}")`; aTop.classList.add('has-photo'); updateCloseContrast(); }
   });
+  updateCloseContrast();
   document.title = `${a.name} — Circuito de Ateliês do Centro`;
+}
+// X de fechar: preto ou branco conforme a luminosidade da foto atrás dele (sem foto = fundo lima = preto).
+// Amostra a região da foto (background cover, centralizada) sob o X; se a foto não puder ser lida (sem CORS), cai pro branco.
+const aCloseEl = $('#aClose');
+let closeContrastToken = 0;
+function updateCloseContrast(){
+  const tk = ++closeContrastToken, a = current;
+  const set = c => { if (tk === closeContrastToken) aCloseEl.style.color = c; };
+  const url = a && (a.bigSrc || a.thumbSrc);
+  if (!url){ set('#000'); return; }
+  const im = new Image(); im.crossOrigin = 'anonymous';
+  im.onerror = () => set('#fff');
+  im.onload = () => {
+    try{
+      const h = aHero.getBoundingClientRect(), x = aCloseEl.getBoundingClientRect(), pad = 14;
+      const sc = Math.max(h.width / im.naturalWidth, h.height / im.naturalHeight);
+      const ox = (h.width - im.naturalWidth * sc) / 2, oy = (h.height - im.naturalHeight * sc) / 2;
+      const sx = Math.max(0, (x.left - pad - h.left - ox) / sc), sy = Math.max(0, (x.top - pad - h.top - oy) / sc);
+      const sw = Math.min(im.naturalWidth - sx, (x.width + 2 * pad) / sc), sh = Math.min(im.naturalHeight - sy, (x.height + 2 * pad) / sc);
+      const c = document.createElement('canvas'); c.width = c.height = 12;
+      const g = c.getContext('2d'); g.drawImage(im, sx, sy, sw, sh, 0, 0, 12, 12);
+      const d = g.getImageData(0, 0, 12, 12).data; let L = 0;
+      const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      for (let i = 0; i < d.length; i += 4) L += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i+1]) + 0.0722 * lin(d[i+2]);
+      L /= d.length / 4;
+      set(L > 0.179 ? '#000' : '#fff');   // 0,179 = ponto em que preto e branco têm o mesmo contraste
+    } catch(e){ set('#fff'); }
+  };
+  im.src = url;
 }
 function makeMorph(rect, src){
   const m = document.createElement('div'); m.className = 'morph';
@@ -2102,7 +2134,7 @@ window.addEventListener('hashchange', route);
 $('#aClose').addEventListener('click', () => { openedFromList ? history.back() : (location.hash = '#/'); });
 // a barra da esquerda fecha a página do artista (e volta pra home); fora dela não faz nada
 $('#bar-left').addEventListener('click', () => { if (current) $('#aClose').click(); });
-window.addEventListener('resize', () => { fitBig(); if (current) fitName(); });
+window.addEventListener('resize', () => { fitBig(); if (current){ fitName(); updateCloseContrast(); } });
 
 // ---------------- TESTE: "sobre" descortinado (mapa sobe/desce como cortina) ----------------
 const heroEl = document.querySelector('.hero');
