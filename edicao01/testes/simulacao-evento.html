@@ -874,7 +874,11 @@ function resolveDrivePhotoURL(url){
   return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1000` : url;
 }
 
+// fotos: usa a cópia local (../../catalogo-fotos/) quando existe, pra não depender do Drive
+let LOCAL_MANIFEST = {};
+const SIM_SLUG = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 async function loadLocationsFromSheet(){
+  try { LOCAL_MANIFEST = await (await fetch('../../catalogo-fotos/manifest.json')).json(); } catch(e){}
   const res = await fetch(`${SHEET_CSV_URL}&_=${Date.now()}`, { cache: 'no-store' });
   if (!res.ok) throw new Error('Falha ao buscar a planilha: HTTP ' + res.status);
   const text = await res.text();
@@ -922,7 +926,8 @@ async function loadLocationsFromSheet(){
       order.push(key);
     }
     locMap[key].artistas.push({
-      nome, instagram, obs, foto, bio,
+      nome, instagram, obs, bio,
+      foto: LOCAL_MANIFEST[SIM_SLUG(nome)] === 1 ? `../../catalogo-fotos/t/${SIM_SLUG(nome)}.jpg` : foto,
       dia18: SIM_OPEN(endereco, 18),
       dia19: SIM_OPEN(endereco, 19)
     });
