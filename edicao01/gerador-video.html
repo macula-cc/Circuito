@@ -130,7 +130,6 @@
         <button class="btn" id="bg-branco">branco</button>
         <button class="btn" id="bg-cinza">cinza</button>
         <button class="btn" id="bg-preto">preto</button>
-        <button class="btn" id="bg-evento">evento (verde)</button>
       </div>
     </div>
 
@@ -139,6 +138,7 @@
       <div class="row-btns">
         <button class="btn active" id="fill-degrade">degradê</button>
         <button class="btn" id="fill-solido">sólido</button>
+        <button class="btn" id="fill-evento">evento (verde)</button>
       </div>
     </div>
 
@@ -646,14 +646,10 @@ function shuffledIndices(n){
 const THEMES = {
   branco: { bg:'#ffffff', ink:'#111111', sub:'#6b6b6b', mark:'#111111' },
   cinza:  { bg:'#d8d8d6', ink:'#111111', sub:'#55524f', mark:'#111111' },
-  preto:  { bg:'#111111', ink:'#ffffff', sub:'#b5b5b3', mark:'#ffffff' },
-  // visual "aceso" do site nos dias do evento: cobrinha verde-limão (mesmo
-  // #39FF14 dos pins abertos) que, no degradê, vai se apagando até o cinza
-  // do mapa (#d8d8d6) — igual à cobrona do site; sobre o mapa
-  evento: { bg:'#d8d8d6', ink:'#111111', sub:'#55524f', mark:'#39FF14', pinText:'#173318', fadeTo:'#d8d8d6' }
+  preto:  { bg:'#111111', ink:'#ffffff', sub:'#b5b5b3', mark:'#ffffff' }
 };
 let currentTheme = 'branco';
-let markFill = 'degrade'; // solido | degrade
+let markFill = 'degrade'; // solido | degrade | evento
 
 /* ============================================================
    estado geral
@@ -740,13 +736,23 @@ updateGerarVideoAvailability(); // desabilita o botão já de cara, antes do boo
 // usuário — sempre sem texto, sempre com os pontos visíveis (ver
 // showText/showPins, const's lá em cima)
 
-const fillSolidoBtn = document.getElementById('fill-solido');
-const fillDegradeBtn = document.getElementById('fill-degrade');
-fillSolidoBtn.addEventListener('click', () => { markFill='solido'; fillSolidoBtn.classList.add('active'); fillDegradeBtn.classList.remove('active'); redrawNow(); });
-fillDegradeBtn.addEventListener('click', () => { markFill='degrade'; fillDegradeBtn.classList.add('active'); fillSolidoBtn.classList.remove('active'); redrawNow(); });
+const fillBtns = { solido: document.getElementById('fill-solido'), degrade: document.getElementById('fill-degrade'), evento: document.getElementById('fill-evento') };
+Object.keys(fillBtns).forEach(key => {
+  fillBtns[key].addEventListener('click', () => {
+    markFill = key;
+    Object.keys(fillBtns).forEach(k => fillBtns[k].classList.toggle('active', k === key));
+    redrawNow();
+  });
+});
+// preenchimento "evento": visual "aceso" do site nos dias do evento — cobrinha
+// verde-limão (#39FF14, o mesmo dos pins abertos) que no degradê se apaga até
+// a cor do fundo (no mapa, o cinza claro dele), e pontos verdes com número
+// verde escuro
+const EVENTO_VERDE = '#39FF14', EVENTO_VERDE_TEXTO = '#173318', MAP_BG = '#ececec';
+const eventoFadeTo = () => (showMap ? MAP_BG : THEMES[currentTheme].bg);
 
 /* ---- fundo — "mapa" mostra o mapa real em vez de uma cor chapada ---- */
-const bgBtns = { mapa: document.getElementById('bg-mapa'), branco: document.getElementById('bg-branco'), cinza: document.getElementById('bg-cinza'), preto: document.getElementById('bg-preto'), evento: document.getElementById('bg-evento') };
+const bgBtns = { mapa: document.getElementById('bg-mapa'), branco: document.getElementById('bg-branco'), cinza: document.getElementById('bg-cinza'), preto: document.getElementById('bg-preto') };
 Object.keys(bgBtns).forEach(key => {
   bgBtns[key].addEventListener('click', () => {
     Object.keys(bgBtns).forEach(k => bgBtns[k].classList.toggle('active', k === key));
@@ -755,9 +761,6 @@ Object.keys(bgBtns).forEach(key => {
       // texto/marca/pins precisam de contraste sobre o mapa (claro) — usa o
       // mesmo tom de tinta escura do tema branco
       currentTheme = 'branco';
-    } else if (key === 'evento'){
-      showMap = true; // o tema "evento" é sobre o mapa, como no site
-      currentTheme = 'evento';
     } else {
       showMap = false;
       currentTheme = key;
@@ -806,10 +809,10 @@ function drawPinsLayer(ctx2d, pins){
     ctx2d.filter = `blur(${blurPx.toFixed(2)}px)`;
     ctx2d.beginPath();
     ctx2d.arc(p.x, p.y, coreR, 0, Math.PI*2);
-    ctx2d.fillStyle = theme.mark;
+    ctx2d.fillStyle = markFill === 'evento' ? EVENTO_VERDE : theme.mark;
     ctx2d.fill();
     ctx2d.restore();
-    ctx2d.fillStyle = theme.pinText || theme.bg;
+    ctx2d.fillStyle = markFill === 'evento' ? EVENTO_VERDE_TEXTO : theme.bg;
     ctx2d.font = "12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
     ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
     ctx2d.fillText(String(alphaNum[p.id]).padStart(2,'0'), p.x, p.y+0.5);
@@ -913,11 +916,17 @@ function strokeLegsInRange(ctx2d, legs, dStart, dEnd){
         ctx2d.lineWidth = MARK_WIDTH;
         ctx2d.lineCap = 'round';
         ctx2d.lineJoin = 'round';
-        if (markFill === 'degrade'){
+        if (markFill === 'evento'){
           const a = leg[0], b = leg[leg.length-1];
           const grad = ctx2d.createLinearGradient(a.x, a.y, b.x, b.y);
-          grad.addColorStop(0, theme.fadeTo ? theme.mark : '#000000');
-          grad.addColorStop(1, theme.fadeTo || '#ffffff');
+          grad.addColorStop(0, EVENTO_VERDE);
+          grad.addColorStop(1, eventoFadeTo());
+          ctx2d.strokeStyle = grad;
+        } else if (markFill === 'degrade'){
+          const a = leg[0], b = leg[leg.length-1];
+          const grad = ctx2d.createLinearGradient(a.x, a.y, b.x, b.y);
+          grad.addColorStop(0, '#000000');
+          grad.addColorStop(1, '#ffffff');
           ctx2d.strokeStyle = grad;
         } else {
           ctx2d.strokeStyle = theme.mark;
